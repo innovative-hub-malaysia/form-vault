@@ -132,6 +132,10 @@ leads of a website with few visitors must go too. A longer time needs no wait.
 Form Vault stores no uploaded files, only their names, so there are no files to
 delete with a lead.
 
+A backup of the database also brings back the settings of its day, and one that was
+made during a wait may bring no new wait: look at "Keep leads for" right after you put
+a backup back, because a later choice, for example "Keep until I delete them", is lost.
+
 ## Verification status (first site: 2026-07-28)
 
 The two launch gates are RESOLVED:
