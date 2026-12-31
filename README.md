@@ -1,14 +1,18 @@
-# Divi Form Vault
+# Form Vault
 
-An IH-owned, reusable WordPress plugin that captures every **Divi Contact Form**
-submission into the WP backend as an **attributed lead** (UTM / source / landing
-page / submit page / device), gives sales a backend list + analytics view, and
-pushes a GA4 `generate_lead` event. Replaces the abandoned "Divi Contact Form DB"
-plugin, with a one-click import of its history.
+An IH-owned, reusable WordPress plugin that keeps a copy of every enquiry sent
+through a **contact form (Divi, Contact Form 7)** in the WP backend as an
+**attributed lead** (UTM / source / landing page / submit page / device), gives
+sales a backend list + analytics view, and pushes a GA4 `generate_lead` event.
+It can import the history of the abandoned "Divi Contact Form DB" plugin with
+one click.
 
-**We do not build the form.** The Divi Contact Form module keeps owning
-rendering, validation, and the notification email. This plugin only records what
-was submitted.
+**We do not build the form.** Divi and Contact Form 7 keep owning rendering,
+validation, and the notification email. This plugin only records what was
+submitted.
+
+Until 1.2.0 the plugin was called "Divi Form Vault". The leads, settings, hooks
+and constants keep their old names (`dfv_`), see the comment in `form-vault.php`.
 
 ## How it works
 
@@ -16,18 +20,23 @@ was submitted.
 |---|---|
 | Capture core | Builder-agnostic pipeline: normalise -> attribute -> spam-check -> store -> announce |
 | Divi adapter | Hooks Divi's contact-form submit action, normalises the payload (the ONLY Divi-aware file) |
+| Contact Form 7 adapter | Saves an enquiry when the email was sent, and also when it failed; the lead says which. Not for spam, mistakes in the form, or forms with `do_not_store` |
+| Form tests | A submission by GuardNgin, or with a field that starts with `IHTEST`: visible as "Test", not counted, no GA4 event, deleted after 7 days |
 | Attribution | Front-end cookie keeps first + last touch UTMs, landing page, referrer; attached at capture |
-| Spam | Honeypot (JS-injected, Divi markup untouched) + heuristics; flags, never blocks |
+| Spam | Honeypot (JS-injected, Divi only, markup untouched) + heuristics; flags, never blocks |
 | Backend | Submissions list (filters, detail, bulk, CSV) + analytics + data/privacy tools |
 | GA4 | `generate_lead` with the shared IH schema (`lead_source`, `method`, page/form/utm/device) |
+| Personal data | WordPress tools "Export Personal Data" and "Erase Personal Data"; "Delete leads older than ...", off by default |
 | Import | Detects the old "Divi Contact Form DB" data, one-click idempotent import, old data untouched |
 
 ## Install / first run
 
-1. Upload the `divi-form-vault` folder (or the zip from the latest GitHub
-   Release) to `wp-content/plugins/`, activate.
-2. Requires the Divi theme or Divi Builder plugin; without it the plugin loads
-   safely (admin + data available) and shows a notice - live capture waits.
+1. New website: upload `form-vault-X.zip` from the latest GitHub Release,
+   activate. A website that has the plugin in the folder `divi-form-vault`: see
+   "Move a website" below.
+2. It needs Divi (theme or builder plugin) or Contact Form 7. With neither, the
+   plugin loads safely (admin + data available) and says "No supported form
+   found".
 3. On a site running the old "Divi Contact Form DB": an onboarding notice offers
    the one-click import; after import it deactivates the old plugin (or tells
    you to). Old data is never modified or deleted.
@@ -38,24 +47,64 @@ was submitted.
 
 ## Updates
 
-Installed sites update themselves from this repository's GitHub Releases
-(bundled `lib/plugin-update-checker`): the Plugins screen shows the update and
+Installed sites update themselves from GitHub Releases (bundled
+`lib/plugin-update-checker`): the Plugins screen shows the update and
 auto-updates are on by default - define `DFV_DISABLE_AUTO_UPDATE` as `true` in
 `wp-config.php` to opt a site out. Sites on 1.0.0 need one manual upload of a
 newer version first.
 
+**One code, two zips.** WordPress switches a plugin off when its main file is
+gone after an update. So a website with the old main file must go on getting it:
+
+| Website has | Repository | Zip | Folder and main file |
+|---|---|---|---|
+| `form-vault.php` (new) | `form-vault` | `form-vault-X.zip` | `form-vault/form-vault.php` |
+| `divi-form-vault.php` (from before 2.0.0) | `divi-form-vault` | `divi-form-vault-X.zip` | `divi-form-vault/divi-form-vault.php` |
+
+- **Never rename the repository `divi-form-vault`, and never delete it** as long
+  as one website has the old folder. GitHub sends the old address of a renamed
+  repository to the new one, and the old websites would take the wrong zip.
+- **One zip per Release.** 1.2.0 takes the first zip of a Release, whatever its
+  name is.
+
 To ship a version: bump `Version:` + `DFV_VERSION` + `Stable tag` (all three
-must match), add the changelog entry to `readme.txt`, commit, then
-`bin/build-release.sh --publish` - it builds the zip with the plugin slug as
-the top folder, tags `vX.Y.Z` and creates the Release with the zip attached.
-Every site picks it up within ~12 hours.
+must match), add the changelog entry to `readme.txt`, commit, run
+`php tests/run.php`, then `bin/build-release.sh --publish` - it builds both
+zips, tags `vX.Y.Z` and creates one Release in each repository. Every site picks
+it up within ~12 hours.
+
+## Move a website to the new folder
+
+A website with the old folder updates itself to 2.0.0 in that folder and works
+on. Moving is not urgent. When you do it, keep this order:
+
+1. Make a backup of the database.
+2. Wait until the old folder has 2.0.0 (Plugins screen).
+3. Upload and activate `form-vault-X.zip`. wp-admin now says that the plugin is
+   there twice. The old one still does the work.
+4. Switch off the one in the folder `divi-form-vault`. The new one takes over
+   with the same leads and settings.
+5. Look at the list of leads and send one form with `IHTEST`. Then delete the
+   old one.
+
+**Never delete the old one first.** 2.0.0 keeps the leads when another copy is
+there. But 1.2.0 deletes them when "Delete all data on uninstall" is on and no
+2.0.0 is active that stops it.
+
+## Tests
+
+`php tests/run.php` - plain PHP with stand-ins for WordPress and a table in
+SQLite, no server. One part: `php tests/run.php cf7`. The part `zips` builds the
+last COMMIT, so commit first.
 
 ## Per-client reuse
 
-Nothing client-specific lives in code - deploy the same plugin to any Divi site.
+Nothing client-specific lives in code - deploy the same plugin to any site.
 GA4: if the site runs GTM, events ride the existing dataLayer; else set a
-Measurement ID under Settings. PDPA stance: manual export/delete tools under
-Settings > Data & Privacy, never automatic deletion.
+Measurement ID under Settings. The event for Contact Form 7 has its own switch:
+on for a new site, OFF on a site that updated from 1.2.0, because it may count
+these forms itself already. PDPA stance: export/delete tools under Settings >
+Data & Privacy. Leads are deleted by age only when a person switches that on.
 
 ## Verification status (first site: 2026-07-28)
 
@@ -83,22 +132,38 @@ first live submission, GA4 DebugView, spam paths).
 | `dfv_capture_submission` | filter | Mutate the normalised submission before storage |
 | `dfv_capture_attribution` | filter | Supply attribution columns (+ `_extra_fields`) |
 | `dfv_capture_is_spam` | filter | Spam verdict for a row |
-| `dfv_submission_captured` | action | After insert: `($id, $row)` |
+| `dfv_submission_captured` | action | After insert of a lead or spam: `($id, $row)` |
+| `dfv_test_captured` | action | After insert of a form test: `($id, $row)` |
 | `dfv_ga4_params` | filter | Adjust the `generate_lead` params |
 | `dfv_legacy_source` | filter | Pin the legacy import source descriptor |
 | `dfv_client_ip` | filter | Correct the client IP behind a proxy/CDN |
 | `dfv_spam_heuristics_verdict` | filter | Add site-specific spam heuristics |
 
+## Functions for other plugins
+
+Use them with `function_exists()`, on the hook `init` or later. They only read.
+
+- `form_vault_status()` - version, `sources` (`divi`, `cf7`), `healthy`,
+  `saves_since`, `leads_30_days`, `last_lead`, `oldest_lead`. Numbers and times
+  only, nothing about a person.
+- `form_vault_has_test( $form_id, $since )` - did a test of this form arrive
+  since this Unix time?
+
+In the table, `is_spam` is 0 for a lead, 1 for spam and 2 for a form test. The
+key `_mail` in `fields` says what happened to the email of the form: `sent`,
+`failed`, `unknown` (PHP stopped while sending) or `stopped` (another plugin
+stopped it).
+
 ## Adding another builder (adapter guide)
 
 Implement `DFV_Source_Interface` (see `includes/capture/interface-dfv-source.php`
 for the contract + the generic submission shape), hook your builder's submit
-event, normalise, call `DFV_Capture::capture()`. Register it in
-`DFV_Plugin::boot()` behind your builder's presence check. The core (attribution,
+event, normalise, call `DFV_Capture::capture()`. Add it to
+`DFV_Plugin::sources()` and `DFV_Plugin::boot()` behind your builder's presence check. The core (attribution,
 spam, storage, backend, GA4) needs no change - if it does, fix the core.
 
 ## House rules
 
 English only, no em-dashes, GPL-2.0-or-later, prefix `dfv_`, text domain
-`divi-form-vault`. Never `git add -A`. Build/test on staging or behind a fresh
+`form-vault`. Never `git add -A`. Build/test on staging or behind a fresh
 backup - never on a live client site.

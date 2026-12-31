@@ -1,4 +1,7 @@
-# Divi Form Vault - QA checklist (run on a real WP + Divi site)
+# Form Vault - QA checklist (run on a real WP site with Divi or Contact Form 7)
+
+First run `php tests/run.php`. The list below is what it cannot see: a real browser,
+real Divi, real GA4, real updates.
 
 Status 2026-07-28: deployed to the first live site - activation, table
 self-heal, backend screens, settings, and the full legacy migration are
@@ -25,9 +28,19 @@ matrix. On a new client site: staging / behind a fresh backup - never live.
 
 - [ ] Activate on a Divi site: no notices/fatals; `{prefix}dfv_submissions` table created;
       `dfv_settings` / `dfv_version` / `dfv_db_version` options exist.
-- [ ] Activate on a NON-Divi site: warning notice shows, admin works, no fatal, no capture.
+- [ ] Activate on a site without Divi and without Contact Form 7: "No supported form found", admin works, no fatal.
+      With Contact Form 7 only: no notice.
 - [ ] Deactivate: data + table survive. Uninstall with purge OFF: data survives.
       Uninstall with purge ON: table + options gone.
+
+## 1b. Update and move of a site from before 2.0.0 (on a COPY of a real site first)
+
+- [ ] Update 1.2.0 to 2.0.0 through the Plugins screen: still active, folder still `divi-form-vault`,
+      same number of leads, same settings, GA4 for Contact Form 7 is off.
+- [ ] The next update after 2.0.0 is offered from the repository `divi-form-vault`.
+- [ ] Move to the new folder with the steps in README.md: notice shows, no fatal, same number of leads after each step.
+- [ ] With "Delete all data on uninstall" ON: deleting the old one keeps all leads.
+- [ ] A new install of `form-vault-X.zip` gets its next update from the repository `form-vault`.
 
 ## 2. Capture + resilience
 
@@ -36,6 +49,15 @@ matrix. On a new client site: staging / behind a fresh backup - never live.
 - [ ] Two forms on one page: both capture with distinct form ids.
 - [ ] Break the site's email (e.g. bad SMTP): submission still lands in the vault.
 - [ ] Failed Divi validation (required field empty / wrong captcha): NO row stored.
+
+## 2b. Contact Form 7
+
+- [ ] Submit: one row with source `cf7`, all fields, page, UTMs. Detail says the email was sent.
+- [ ] Break the email: one row, marked "Email not sent".
+- [ ] Spam and mistakes in the form: NO row. File field: only the name of the file. Quiz answer: not there.
+- [ ] `IHTEST` in a field: row marked "Test", not in Analytics, no GA4 event.
+- [ ] GA4 with the switch on: ONE `generate_lead` after the thank-you message, also with a page cache, also after a reload.
+- [ ] A site that counts these forms with GTM itself: switch off, no second event.
 
 ## 3. Import (on a site with old-plugin data) - VERIFIED 2026-07-28
 
@@ -75,7 +97,7 @@ matrix. On a new client site: staging / behind a fresh backup - never live.
 ## 8. GA4
 
 - [ ] With GTM present: submit -> `generate_lead` visible in GA4 DebugView with
-      page/form/utm/device params; `lead_source = divi_form_vault`.
+      page/form/utm/device params; `lead_source = divi_form_vault` for Divi, `form_vault` for Contact Form 7.
 - [ ] With a Measurement ID configured (no GTM): gtag loads, event fires.
 - [ ] Reload the thank-you page: NO duplicate event. Spam submission: NO event.
 - [ ] Param names match the Request-a-Quote plugin (unified IH schema).
@@ -85,7 +107,10 @@ matrix. On a new client site: staging / behind a fresh backup - never live.
 - [ ] Export ALL streams a complete CSV.
 - [ ] Delete by id / date range / email each delete exactly the matching rows, after the confirm.
 - [ ] Legacy import row appears there while old data is detectable.
-- [ ] No cron/scheduled deletion exists anywhere (`wp cron event list | grep dfv` is empty).
+- [ ] `wp cron event list | grep dfv` shows one daily `dfv_cleanup`. With "Delete leads older than" on Never it
+      deletes only form tests after 7 days.
+- [ ] "Delete leads older than" shows how many leads each choice would delete, before saving.
+- [ ] Tools > Export Personal Data and Erase Personal Data find the leads of one email address, and no others.
 
 ## 10. Reusability / polish
 

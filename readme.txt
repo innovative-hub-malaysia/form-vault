@@ -1,6 +1,6 @@
 === Form Vault ===
 Contributors: innovativehub
-Tags: divi, contact form, leads, attribution, ga4
+Tags: contact form, leads, contact form 7, divi, ga4
 Requires at least: 5.8
 Tested up to: 6.6
 Requires PHP: 7.4
@@ -8,13 +8,13 @@ Stable tag: 2.0.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Capture every Divi Contact Form submission as an attributed lead, with a backend analytics view and a GA4 generate_lead event.
+Keeps a copy of every enquiry sent through a contact form (Divi, Contact Form 7), with its campaign, page and device.
 
 == Description ==
 
-Divi's Contact Form module emails submissions but stores nothing. Divi Form
-Vault fills that gap and goes further: it captures every submission into a
-dedicated database table as an attributed lead (UTM source / medium / campaign,
+The contact forms of Divi and Contact Form 7 send an email and store nothing.
+When that email is lost, the enquiry is lost. Form Vault keeps a copy of every
+submission in a database table of its own as an attributed lead (UTM source / medium / campaign,
 landing page, referrer, submit page, and device), gives sales a backend to
 read and export the leads, shows a lightweight analytics view of which pages
 and campaigns produce leads, and forwards each lead to GA4 as a generate_lead
@@ -22,22 +22,47 @@ event.
 
 Ground rules:
 
-* Does not build or modify the form. The Divi Contact Form module keeps owning
+* Does not build or modify the form. Divi and Contact Form 7 keep owning
   rendering, validation, and the notification email. This plugin only records
   what was submitted.
-* Builder-agnostic core, Divi adapter first. The capture core is generic; each
-  form source is a pluggable adapter, so other builders can be added later
-  without a core rewrite.
+* Contact Form 7: an enquiry is saved when the email was sent and also when it
+  failed, and the lead says which. Files, captcha answers and spam are not saved.
+* The capture core is generic; each form source is a pluggable adapter, so
+  other form plugins can be added later without a core rewrite.
 * Reusable - no hardcoded client names, fields, or copy; everything is
   configured in Settings.
-* Manual data control (PDPA). It stores IP and attribution, so it provides
-  export and delete tools, but it never auto-deletes. The site owner decides
-  when to purge.
+* You control the data (PDPA). It stores IP and attribution, so it provides
+  export and delete tools, and it works with the personal data tools of
+  WordPress. Leads are kept until you delete them. You can switch on "Delete
+  leads older than ..."; it is off by default.
 
-Works on any Divi site. If the site previously used the "Divi Contact Form DB"
+Works on any site with Divi or Contact Form 7. If the site previously used the "Divi Contact Form DB"
 plugin, existing submissions can be imported in one click on first activation.
 
 == Changelog ==
+
+= 2.0.0 =
+* New name: Form Vault. Your leads and settings stay. A site with the folder
+  divi-form-vault keeps that folder and goes on getting updates.
+* New: saves the enquiries of Contact Form 7, also when the email failed. On a
+  site that updates from 1.2.0 this starts by itself; the GA4 event for these
+  forms stays off until you switch it on under Settings.
+* New: form tests. A submission with a field that starts with IHTEST is shown
+  as "Test", is not counted and is deleted after 7 days. "Mark genuine" keeps it.
+* New: Data & Privacy shows how long leads are kept, and can delete leads older
+  than a time that you choose. Off by default.
+* New: works with "Export Personal Data" and "Erase Personal Data" of WordPress.
+* New: the functions form_vault_status() and form_vault_has_test() for other
+  plugins.
+* Fix: a lead could be lost when a text was too long or had a character that
+  the database refused, for example an emoji in the title of the page or a long
+  campaign name in Chinese. Fields with a name in Chinese are no longer dropped.
+* Fix: search now finds text in Chinese and other languages.
+* Security: a visitor could write a text that became a formula in the CSV
+  export. The import of old submissions no longer builds PHP objects from
+  stored text.
+* Fix: "Delete by date range" now refuses a date that does not exist. Before,
+  it could delete more than the range.
 
 = 1.2.0 =
 * New: a Guide tab under Settings - a plain-language FAQ for whoever runs the
