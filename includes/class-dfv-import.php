@@ -484,7 +484,11 @@ class DFV_Import {
 		$copied += array( $name => array() );
 		$known   = array(); // In Form Vault already.
 		foreach ( $rows as $legacy ) {
-			if ( isset( $have[ $name . ':' . $legacy['id'] ] ) || ( $legacy['fields'] && self::saved_live( $legacy, $live, $src['type'] ) ) ) {
+			$own = $legacy['fields'] ? self::saved_live( $legacy, $live, $src['type'] ) : 0;
+			if ( $own && self::CF7DB[0] === $src['type'] ) {
+				DFV_Files::note( $own, $legacy['fields'] );
+			}
+			if ( $own || isset( $have[ $name . ':' . $legacy['id'] ] ) ) {
 				$known[ $legacy['id'] ]           = 1;
 				$copied[ $name ][ $legacy['id'] ] = 1;
 			}
@@ -660,7 +664,7 @@ class DFV_Import {
 	 * @param array   $legacy Entry of the old plugin.
 	 * @param array[] $live   Submissions that came in live around that time.
 	 * @param string  $type   Kind of the old plugin.
-	 * @return bool True only when every text of the entry is in one of them, so nothing gets lost.
+	 * @return int Number of the submission, only when every text of the entry is in it, so nothing gets lost. 0 = no.
 	 */
 	protected static function saved_live( array $legacy, array $live, $type ) {
 		$plain = static function ( $fields ) {
@@ -672,10 +676,10 @@ class DFV_Import {
 			}
 			$texts = $plain( self::CF7DB[0] === $type ? self::cf7db_twin( $legacy, $row ) : $legacy['fields'] );
 			if ( $texts && ! array_diff( $texts, $plain( $row['fields'] ) ) ) {
-				return true;
+				return (int) $row['id'];
 			}
 		}
-		return false;
+		return 0;
 	}
 
 	/**

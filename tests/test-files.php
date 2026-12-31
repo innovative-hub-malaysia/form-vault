@@ -143,7 +143,7 @@ group( 'Files: an enquiry goes, and its file with it', static function () {
 	same( 'only time and number', array( 'time', 'id' ), array_keys( DFV_Files::log()[0] ) );
 	$_GET = array( 'tab' => 'data' );
 	$page = html_entity_decode( strip_tags( shown( array( 'DFV_Settings_Page', 'render' ) ) ), ENT_QUOTES );
-	same( 'the settings show it', array( 1, 6 ), array( substr_count( $page, 'Files in the folder uploads/advanced-cf7-upload: 1. They came through the old plugin "Advanced CF7 DB". 1 of them belong to no enquiry' ), substr_count( $page, ', deleted together with it' ) ) );
+	same( 'the settings show it', array( 1, 6 ), array( substr_count( $page, 'Files in the folder uploads/advanced-cf7-upload: 1. They came through the old plugin "Advanced CF7 DB".Files that belong to no enquiry in Form Vault: 1. They stay.' ), substr_count( $page, ', deleted together with it' ) ) );
 } );
 
 group( 'Files: every other way to delete', static function () {
@@ -223,6 +223,7 @@ group( 'Files: when something fails', static function () {
 	update_option( 'dfv_files_left', array( '../other.txt' => 1, '.htaccess' => 1, 'index.php' => 1, '' => 1, 'a.pdf' => array() ) );
 	DFV_Files::clean();
 	same( 'a bad list deletes nothing', array( 'a.pdf' ), files_there() );
+	wipe( ABSPATH . 'wp-content/uploads' );
 } );
 
 /** The server refuses. */
@@ -234,11 +235,11 @@ group( 'The table: InnoDB', static function () {
 	$GLOBALS['wpdb']->query( 'DROP TABLE wp_dfv_submissions' );
 	$GLOBALS['created'] = array();
 	DFV_Install::install();
-	same( 'a new table is InnoDB', array( 1, 1 ), array( count( $GLOBALS['created'] ), substr_count( $GLOBALS['created'][0], ') ENGINE=InnoDB ' ) ) );
+	same( 'a new table is InnoDB', array( 1, 1 ), array( count( $GLOBALS['created'] ), substr_count( $GLOBALS['created'][0], ') ENGINE=InnoDB ROW_FORMAT=DYNAMIC ' ) ) );
 	$GLOBALS['wpdb']->query( 'DROP TABLE wp_dfv_submissions' );
 	$GLOBALS['created'] = array();
 	$GLOBALS['no_innodb'] = true;
 	DFV_Install::install();
 	$GLOBALS['no_innodb'] = false;
-	same( 'a server without InnoDB: its own kind', array( 2, 0, true, false ), array( count( $GLOBALS['created'] ), substr_count( $GLOBALS['created'][1], 'ENGINE' ), DFV_Install::table_exists(), get_option( 'dfv_install_error' ) ) );
+	same( 'a server without InnoDB: its own kind', array( 2, 0, true, false ), array( count( $GLOBALS['created'] ), substr_count( $GLOBALS['created'][1], 'ENGINE' ) + substr_count( $GLOBALS['created'][1], 'ROW_FORMAT' ), DFV_Install::table_exists(), get_option( 'dfv_install_error' ) ) );
 } );

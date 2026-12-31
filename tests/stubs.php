@@ -503,7 +503,7 @@ class WPDB_On_SQLite {
 				$this->last_error = 'InnoDB storage engine is disabled';
 				return false;
 			}
-			$sql = str_replace( 'ENGINE=InnoDB', '', $sql );
+			$sql = str_replace( 'ENGINE=InnoDB ROW_FORMAT=DYNAMIC', '', $sql );
 			$sql = preg_replace( array( '/BIGINT UNSIGNED NOT NULL AUTO_INCREMENT/', '/,\s*PRIMARY KEY  \(id\)/', '/,\s*KEY \w+ \(\w+\)/' ), array( 'INTEGER PRIMARY KEY AUTOINCREMENT', '', '' ), $sql );
 		}
 		// MySQL takes the backslash for this by itself.

@@ -565,11 +565,12 @@ class DFV_Store {
 	public static function files( $and = '' ) {
 		global $wpdb;
 		$table = DFV_Install::table_name();
-		$like  = self::like( DFV_Files::FOLDER );
+		$old   = self::like( DFV_Files::FOLDER );
+		$note  = self::like( '"_files":' );
 		$out   = array();
 		$last  = 0;
 		do {
-			$sql  = $wpdb->prepare( "SELECT id, source, fields FROM {$table} WHERE source = 'legacy' AND id > %d AND fields LIKE %s", $last, $like ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$sql  = $wpdb->prepare( "SELECT id, source, fields FROM {$table} WHERE id > %d AND ( ( source = 'legacy' AND fields LIKE %s ) OR fields LIKE %s )", $last, $old, $note ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 			$rows = (array) $wpdb->get_results( "{$sql} {$and} ORDER BY id ASC LIMIT 1000", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
 			if ( $wpdb->last_error ) {
 				return null;
@@ -613,7 +614,7 @@ class DFV_Store {
 	public static function live_between( $from, $to, $extra ) {
 		global $wpdb;
 		$table = DFV_Install::table_name();
-		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT submitted_at, source, form_id, fields FROM {$table} WHERE source <> 'legacy' AND submitted_at >= %s AND submitted_at <= %s", gmdate( 'Y-m-d H:i:s', self::unix( $from ) - $extra ), gmdate( 'Y-m-d H:i:s', self::unix( $to ) + $extra ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT id, submitted_at, source, form_id, fields FROM {$table} WHERE source <> 'legacy' AND submitted_at >= %s AND submitted_at <= %s", gmdate( 'Y-m-d H:i:s', self::unix( $from ) - $extra ), gmdate( 'Y-m-d H:i:s', self::unix( $to ) + $extra ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 		return array_map( array( __CLASS__, 'decode_row' ), (array) $rows );
 	}
 

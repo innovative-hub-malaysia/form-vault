@@ -30,7 +30,7 @@ class DFV_Fields {
 	 *
 	 * @param mixed $fields Fields.
 	 * @return array name, email, phone, message: text, empty when there is none. rest: the other fields, name => text.
-	 *               notes: what Form Vault wrote itself, without the marks of DFV_Marks.
+	 *               notes: what Form Vault wrote itself, without the marks of DFV_Marks and DFV_Files.
 	 */
 	public static function read( $fields ) {
 		$out   = array(
@@ -46,7 +46,7 @@ class DFV_Fields {
 			$key  = (string) $key;
 			$text = trim( self::text( $value ) );
 			if ( '_' === substr( $key, 0, 1 ) ) {
-				if ( ! in_array( $key, DFV_Marks::NAMES, true ) ) {
+				if ( '_files' !== $key && ! in_array( $key, DFV_Marks::NAMES, true ) ) { // The page shows the files itself, see DFV_Files.
 					$out['notes'][ $key ] = $text;
 				}
 			} elseif ( '' !== $text ) {

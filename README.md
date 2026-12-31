@@ -291,12 +291,14 @@ Its code from version 1.3.0 to 2.1.8 was read on 2026-12-31. The two tables are
     Erase Personal Data. That is for good, also when the old plugin still has the
     enquiry.
   - `DFV_Files` is the only place that knows these files. An address counts only when
-    it is the whole text of a field, in a lead with `_legacy_ref` from this old plugin,
+    it is the whole text of a field, in a lead with `_legacy_ref` from this old plugin (or in the note below),
     and the file is really in that folder. A file stays when another lead still has its
     address: a visitor can type the address of a file of another person.
   - The names are written in the option `dfv_files_left` before the lead is deleted, and
     leave it with the file. The daily clean-up tries the rest again. `dfv_files_log` has
     the time and the number of the enquiry, no names.
+  - When both plugins were on, Form Vault saved the lead itself, with only the name of the file, and the import does not
+    copy it a second time. It writes the note `_files` into that lead instead: field => name of the file in the folder.
   - Not deleted: a file that belongs to no lead (the settings say how many there are),
     and all files when the plugin is deleted, also with "Delete all data on uninstall".
 - **Both plugins on at the same time:** the same enquiry is not copied. The answer

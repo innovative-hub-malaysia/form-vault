@@ -640,6 +640,28 @@ group( 'Import from Advanced CF7 DB: a real form while both plugins were on', st
 	cf7db_entry( 1, array( 'cv' => $url . 'My-cv-名2026123108.pdf' ) + $post, $now );
 	press();
 	same( 'with a file and a captcha: not there twice', array( 'cf7' ), array_column( rows(), 'source' ) );
+	// The enquiry of Form Vault has only the name of the file. The import writes down which file in the folder it is.
+	$id   = (int) rows()[0]['id'];
+	$dir  = ABSPATH . 'wp-content/uploads/advanced-cf7-upload';
+	mkdir( $dir, 0777, true );
+	file_put_contents( "$dir/My-cv-名2026123108.pdf", 'x' );
+	file_put_contents( "$dir/other.pdf", 'x' );
+	$once = rows();
+	press();
+	same( 'again: nothing changes', $once, rows() );
+	same( 'its file is known', array( array( 1 => 'My-cv-名2026123108.pdf' ), array( 'all' => 2, 'alone' => 1 ) ), array( DFV_Files::of( DFV_Store::get( $id ) ), DFV_Files::count() ) );
+	$_GET = array( 'view' => $id );
+	$page = shown( array( 'DFV_Admin_List', 'render' ) );
+	same( 'and it can be downloaded', array( 1, 0 ), array( substr_count( $page, '">My-cv-名2026123108.pdf</a>' ), substr_count( $page, '_files' ) ) );
+	$csv = shown( array( 'DFV_Admin_List', 'handle_export' ) );
+	same( 'the note is not in the file for Excel', 0, substr_count( $csv, '2026123108' ) );
+	DFV_Store::delete( $id );
+	clearstatcache();
+	same( 'and it goes with the enquiry', array( false, true ), array( is_file( "$dir/My-cv-名2026123108.pdf" ), is_file( "$dir/other.pdf" ) ) );
+	wipe( ABSPATH . 'wp-content/uploads' );
+	visitor( 'mail_sent', array( '_files' => 'x', '_files[cv]' => 'other.pdf' ) + $post, array( 'form' => new WPCF7_ContactForm( array( 'text*' => 'your-name', 'text' => '_files' ) ) ) );
+	same( 'a visitor cannot write this note', array(), DFV_Files::of( rows()[0] ) );
+	DFV_Store::delete( rows()[0]['id'] );
 	$there = static function ( $what, $fields, $more = array() ) use ( $now, $post, $url ) {
 		static $id = 10;
 		$n = count( rows() );

@@ -648,10 +648,15 @@ class DFV_Settings_Page {
 		self::card();
 		echo '<h2>' . esc_html__( 'Files of visitors', 'form-vault' ) . '</h2>';
 		if ( $count ) {
-			/* translators: 1: a folder, 2: number of files, 3: number of files. */
-			echo '<p>' . esc_html( sprintf( __( 'Files in the folder %1$s: %2$s. They came through the old plugin "Advanced CF7 DB". %3$s of them belong to no enquiry in Form Vault.', 'form-vault' ), 'uploads/' . DFV_Files::FOLDER, number_format_i18n( $count['all'] ), number_format_i18n( $count['alone'] ) ) ) . '</p>';
+			/* translators: 1: a folder, 2: number of files. */
+			echo '<p>' . esc_html( sprintf( __( 'Files in the folder %1$s: %2$s. They came through the old plugin "Advanced CF7 DB".', 'form-vault' ), 'uploads/' . DFV_Files::FOLDER, number_format_i18n( $count['all'] ) ) );
+			if ( $count['alone'] ) {
+				/* translators: %s: number of files. */
+				echo '<br>' . esc_html( sprintf( __( 'Files that belong to no enquiry in Form Vault: %s. They stay. Perhaps their enquiry is not copied yet, or somebody deleted it in the old plugin.', 'form-vault' ), number_format_i18n( $count['alone'] ) ) );
+			}
+			echo '</p>';
 		}
-		echo '<p class="description">' . esc_html__( 'You can download a file on the page of its enquiry. A file is deleted together with its enquiry. One that belongs to no enquiry stays: perhaps its enquiry is not copied yet, or somebody deleted it in the old plugin.', 'form-vault' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'You can download a file on the page of its enquiry. A file is deleted together with its enquiry.', 'form-vault' ) . '</p>';
 		$stuck = DFV_Files::warning();
 		if ( '' !== $stuck ) {
 			echo '<p><strong>' . esc_html( $stuck ) . '</strong></p>';

@@ -304,7 +304,7 @@ class DFV_Cleanup {
 				$choices[ $years ],
 				self::day( $start ),
 				number_format_i18n( $count )
-			)
+			) . ( DFV_Files::here() ? ' ' . __( 'Files of enquiries from "Advanced CF7 DB" are deleted with them.', 'form-vault' ) : '' )
 		);
 		echo '</p><p><a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=dfv_export_csv' ), 'dfv_list_action' ) ) . '">' . esc_html__( 'Download everything for Excel', 'form-vault' ) . '</a> ';
 		echo '<a class="button" href="' . esc_url( admin_url( 'admin.php?page=dfv-settings&tab=data#dfv_keep_years' ) ) . '">' . esc_html__( 'Choose how long enquiries are kept', 'form-vault' ) . '</a></p></div>';

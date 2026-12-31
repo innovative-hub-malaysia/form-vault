@@ -10,6 +10,10 @@
  * field, so an address only counts when it is the whole text of a field, in an enquiry that came from that plugin, and
  * when the file is really in that folder.
  *
+ * When both plugins were on, Form Vault saved the enquiry itself, with only the name of the file, and the import does not
+ * copy it again. Then the import writes the note `_files` into that enquiry: name of the field => name of the file in the
+ * folder. A visitor cannot write such a note, see DFV_Capture::field_key().
+ *
  * @package FormVault
  */
 
@@ -71,7 +75,9 @@ class DFV_Files {
 		$fields = isset( $row['fields'] ) && is_array( $row['fields'] ) ? $row['fields'] : array();
 		$ref    = isset( $fields['_legacy_ref'] ) && is_string( $fields['_legacy_ref'] ) ? $fields['_legacy_ref'] : '';
 		$out    = array();
-		if ( ! isset( $row['source'] ) || 'legacy' !== $row['source'] || 0 !== strpos( $ref, self::REF ) ) {
+		$note   = isset( $fields['_files'] ) && is_array( $fields['_files'] ) ? $fields['_files'] : array();
+		$old    = isset( $row['source'] ) && 'legacy' === $row['source'] && 0 === strpos( $ref, self::REF );
+		if ( ! $old && ! $note ) {
 			return $out;
 		}
 		$place = 0;
@@ -79,13 +85,31 @@ class DFV_Files {
 			if ( '_' === substr( (string) $key, 0, 1 ) ) {
 				continue;
 			}
-			$name = self::name( $value );
+			$name = $old ? self::name( $value ) : ( isset( $note[ $key ] ) && is_string( $note[ $key ] ) && self::is_name( $note[ $key ] ) ? $note[ $key ] : '' );
 			if ( '' !== $name ) {
 				$out[ $place ] = $name;
 			}
 			++$place;
 		}
 		return $out;
+	}
+
+	/**
+	 * Form Vault saved this enquiry itself, and the old plugin has the files of it: write their names into it.
+	 *
+	 * @param int   $id  Number of the enquiry.
+	 * @param array $old Fields of the same enquiry in the old plugin.
+	 */
+	public static function note( $id, array $old ) {
+		$files = array_filter( array_map( array( __CLASS__, 'name' ), $old ) );
+		$row   = $files ? DFV_Store::get( $id ) : null;
+		if ( ! $row || ! empty( $row['broken'] ) || ! is_array( $row['fields'] ) ) {
+			return;
+		}
+		$files = array_intersect_key( $files, $row['fields'] );
+		if ( $files && ! isset( $row['fields']['_files'] ) ) {
+			DFV_Store::update_fields( $id, array( 'fields' => $row['fields'] + array( '_files' => $files ) ) );
+		}
 	}
 
 	/**
