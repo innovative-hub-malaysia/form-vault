@@ -29,7 +29,13 @@
 #
 # When --publish stops half-way, run it again on the same commit: it goes on where it stopped. A Release
 # that is there must hold the same files as the new zip, otherwise it stops before it changes anything.
+#
+# --publish needs the private key in GUARDNGIN_SIGNING_KEY (environment only, never a file). The Release in
+# form-vault gets a second file, <zip>.sig: GuardNgin installs only a signed zip. A Release without it gets it when
+# --publish runs again on the same commit. The old repository gets NO second file.
 set -euo pipefail
+KEY="${GUARDNGIN_SIGNING_KEY:-}"
+unset GUARDNGIN_SIGNING_KEY # Not for git, gh and zip.
 
 cd "$(dirname "$0")/.."
 OWNER=innovative-hub-malaysia
@@ -63,7 +69,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 for SLUG in "$NEW" "$OLD"; do
   ZIP="$OUT/$SLUG-$VERSION.zip"
-  rm -f "$ZIP"
+  rm -f "$ZIP" "$ZIP.sig"
   git archive --format=tar --prefix="$SLUG/" HEAD | tar -x -C "$TMP"
   if [ "$SLUG" = "$OLD" ]; then
     # The only two differences: the name of the main file, and the address of the updates in its header.
@@ -96,26 +102,46 @@ OLD_COMMIT=$(
 )
 echo "tag for $OLD: $OLD_COMMIT"
 
-# What is on GitHub for this version: "create" (no Release), "upload" (a draft without a file), "edit" (a draft with
-# the same zip), "done". A draft is what gh leaves when it breaks in the middle. Everything else is a stop.
+sign() {
+  GUARDNGIN_SIGNING_KEY="$KEY" php bin/sign-release.php "$1" >&2
+}
+
+# What is on GitHub for this version: "create" (no Release), "upload" (a draft without a file), "sign" (the same zip
+# without its signature), "signedit" (the same in a draft), "edit" (a draft with all its files), "done". A draft is what
+# gh leaves when it breaks in the middle. Everything else is a stop.
 todo() {
   set -e # bash switches it off in $( ... )
-  local repo="$OWNER/$1" zip="$1-$VERSION.zip" draft files
+  local repo="$OWNER/$1" zip="$1-$VERSION.zip" draft files all
   draft=$(gh release list --repo "$repo" --limit 1000 --json tagName,isDraft --jq ".[] | select(.tagName == \"$TAG\") | .isDraft")
   [ -n "$draft" ] || { echo create; return; }
   files=$(gh release view "$TAG" --repo "$repo" --json assets --jq '.assets[].name')
   if [ "$draft" = true ] && [ -z "$files" ]; then echo upload; return; fi
-  [ "$files" = "$zip" ] || { echo "the Release $TAG in $1 does not have just the file $zip - stop, look at it on GitHub" >&2; return 1; }
+  all="$zip"
+  [ "$1" = "$OLD" ] || all=$(printf '%s\n%s' "$zip" "$zip.sig")
+  files=$(printf '%s\n' "$files" | LC_ALL=C sort)
+  [ "$files" = "$zip" ] || [ "$files" = "$all" ] || { echo "the Release $TAG in $1 does not have just the file $zip - stop, look at it on GitHub" >&2; return 1; }
   # Two builds of the same commit have other times in the zip, so compare what is in it.
   gh release download "$TAG" --repo "$repo" --pattern "$zip" --dir "$TMP/there/$1" >&2
   unzip -q "$TMP/there/$1/$zip" -d "$TMP/there/$1/files" >&2
   mkdir -p "$TMP/here/$1"
   unzip -q "$OUT/$zip" -d "$TMP/here/$1" >&2
   diff -r "$TMP/here/$1" "$TMP/there/$1/files" >&2 || { echo "the Release $TAG in $1 has another zip - stop, look at it on GitHub" >&2; return 1; }
+  if [ "$1" != "$OLD" ]; then
+    # Sign the zip that is there, not the new one: it has other times in it, so another fingerprint.
+    sign "$TMP/there/$1/$zip"
+    if [ "$files" = "$zip" ]; then
+      if [ "$draft" = true ]; then echo signedit; else echo sign; fi
+      return
+    fi
+    mkdir -p "$TMP/there/$1/sig"
+    gh release download "$TAG" --repo "$repo" --pattern "$zip.sig" --dir "$TMP/there/$1/sig" >&2
+    cmp "$TMP/there/$1/$zip.sig" "$TMP/there/$1/sig/$zip.sig" >&2 || { echo "the Release $TAG in $1 has a wrong signature - stop, look at it on GitHub" >&2; return 1; }
+  fi
   if [ "$draft" = true ]; then echo edit; else echo done; fi
 }
 
 if [ "$MODE" = "--publish" ]; then
+  sign "$OUT/$NEW-$VERSION.zip" # Without a good key it stops here.
   # Both repositories must be there under their own name before anything is published. A renamed one answers with its new name.
   for SLUG in "$NEW" "$OLD"; do
     NAME=$(gh api "repos/$OWNER/$SLUG" --jq .name)
@@ -134,13 +160,16 @@ if [ "$MODE" = "--publish" ]; then
       echo "$TAG is in $SLUG already, with the same files"
       continue
     fi
+    FILES=("$OUT/$SLUG-$VERSION.zip")
+    [ "$SLUG" = "$OLD" ] || FILES+=("$OUT/$SLUG-$VERSION.zip.sig")
     if [ "$TODO" = create ]; then
-      gh release create "$TAG" "$OUT/$SLUG-$VERSION.zip" --repo "$OWNER/$SLUG" --verify-tag --title "$TAG" --notes "${NOTES:-$TAG}"
+      gh release create "$TAG" "${FILES[@]}" --repo "$OWNER/$SLUG" --verify-tag --title "$TAG" --notes "${NOTES:-$TAG}"
     else
-      if [ "$TODO" = upload ]; then
-        gh release upload "$TAG" "$OUT/$SLUG-$VERSION.zip" --repo "$OWNER/$SLUG"
-      fi
-      gh release edit "$TAG" --repo "$OWNER/$SLUG" --verify-tag --draft=false
+      case "$TODO" in
+        upload) gh release upload "$TAG" "${FILES[@]}" --repo "$OWNER/$SLUG" ;;
+        sign*) gh release upload "$TAG" "$TMP/there/$SLUG/$SLUG-$VERSION.zip.sig" --repo "$OWNER/$SLUG" ;;
+      esac
+      [ "$TODO" = sign ] || gh release edit "$TAG" --repo "$OWNER/$SLUG" --verify-tag --draft=false
     fi
     echo "published $TAG in $SLUG"
   done

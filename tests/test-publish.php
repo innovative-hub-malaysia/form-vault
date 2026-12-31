@@ -10,7 +10,9 @@ $box = ABSPATH . 'publish';
 mkdir( "$box/bin", 0777, true );
 file_put_contents( "$box/bin/gh", "#!/bin/sh\nexec " . escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __DIR__ . '/fake-gh.php' ) . ' "$@"' . "\n" );
 chmod( "$box/bin/gh", 0755 );
-$env = array(
+$pair = sodium_crypto_sign_keypair(); // For this test only.
+$env  = array(
+	'GUARDNGIN_SIGNING_KEY' => base64_encode( sodium_crypto_sign_secretkey( $pair ) ),
 	'PATH'                => "$box/bin:" . getenv( 'PATH' ),
 	'HOME'                => $box,
 	'TMPDIR'              => $box,
@@ -40,9 +42,12 @@ $sh = static function ( $command ) use ( $env, $box ) {
 };
 
 /** A new computer with the source code, and two repositories on GitHub without a Release. */
-$new = static function () use ( $sh, $box ) {
+$new = static function () use ( $sh, $box, $pair ) {
 	$sh( 'rm -rf source github' );
-	$r = $sh( 'git clone -q --no-tags ' . escapeshellarg( dirname( __DIR__ ) ) . ' source' );
+	$r    = $sh( 'git clone -q --no-tags ' . escapeshellarg( dirname( __DIR__ ) ) . ' source' );
+	$sign = "$box/source/bin/sign-release.php";
+	file_put_contents( $sign, preg_replace( "~(const PUBLIC_KEY = ')[^']+~", '${1}' . base64_encode( sodium_crypto_sign_publickey( $pair ) ), file_get_contents( $sign ), 1, $n ) );
+	$n && $sh( 'git -C source commit -qam key' );
 	foreach ( array( 'form-vault', 'divi-form-vault' ) as $slug ) {
 		mkdir( "$box/github/$slug/assets", 0777, true );
 		$sh( "git init -q --bare github/$slug.git" );
@@ -60,6 +65,15 @@ $there = static function () use ( $sh, $box ) {
 	}
 	return $out;
 };
+/** Is the file .sig of the new repository good for the zip that is there, and has the old repository none? */
+$signed = static function () use ( $box, $pair ) {
+	$zip = glob( "$box/github/form-vault/assets/*.zip" );
+	$sig = glob( "$box/github/*/assets/*.sig" );
+	if ( ! $zip || array( "$zip[0].sig" ) !== $sig || ! preg_match( '~-([\d.]+)\.zip$~', $zip[0], $m ) ) {
+		return false;
+	}
+	return sodium_crypto_sign_verify_detached( base64_decode( file_get_contents( $sig[0] ) ), "form-vault release\n$m[1]\n" . hash_file( 'sha256', $zip[0] ), sodium_crypto_sign_publickey( $pair ) );
+};
 $log = static function () use ( $box ) {
 	$t = is_file( "$box/github/log" ) ? file( "$box/github/log", FILE_IGNORE_NEW_LINES ) : array();
 	is_file( "$box/github/log" ) && unlink( "$box/github/log" );
@@ -70,9 +84,34 @@ $all = array( 'form-vault' => array( 1, 'public', 1 ), 'divi-form-vault' => arra
 same( 'publish: a copy of the source code', array( 0, '' ), $new() );
 $r = $publish();
 same( 'publish: one Release in each repository', array( '', $all ), array( $r[0] ? $r[1] : '', $there() ) );
+same( 'the zip of the new repository is signed, the old repository has only its zip', array( true, 1 ), array( $signed(), count( glob( "$box/github/divi-form-vault/assets/*" ) ) ) );
+same( 'the key is not printed', false, strpos( $r[1], $env['GUARDNGIN_SIGNING_KEY'] ) );
 same( 'the new one first', array( 'release create form-vault', 'release create divi-form-vault' ), $log() );
 $r = $publish();
 same( 'again: nothing changes', array( '', $all, array() ), array( $r[0] ? $r[1] : '', $there(), $log() ) );
+
+// A Release from before the signatures, as 2.0.0: it gets one for the zip that is there. A build of the same source has
+// other times in it, so the signature of a new build would be wrong.
+$sig = glob( "$box/github/form-vault/assets/*.sig" )[0];
+unlink( $sig );
+sleep( 2 );
+$r = $publish();
+same( 'a Release without a signature gets it', array( '', true, array( 'release upload form-vault' ) ), array( $r[0] ? $r[1] : '', $signed(), $log() ) );
+$new_draft = json_decode( file_get_contents( "$box/github/form-vault/release.json" ), true );
+file_put_contents( "$box/github/form-vault/release.json", json_encode( array( 'draft' => true ) + $new_draft ) );
+unlink( $sig );
+$r = $publish();
+same( 'a draft without a signature gets it before it is published', array( '', true, $all, array( 'release upload form-vault', 'release edit form-vault' ) ), array( $r[0] ? $r[1] : '', $signed(), $there(), $log() ) );
+file_put_contents( $sig, base64_encode( str_repeat( 'x', 64 ) ) );
+$r = $publish();
+same( 'a wrong signature: stop', array( 1, true, array() ), array( $r[0], false !== strpos( $r[1], 'signature' ), $log() ) );
+
+// Without the key, or with another one, nothing is published.
+foreach ( array( 'no key' => '', 'another key' => base64_encode( sodium_crypto_sign_secretkey( sodium_crypto_sign_keypair() ) ) ) as $name => $key ) {
+	$new();
+	$r = $sh( 'GUARDNGIN_SIGNING_KEY=' . escapeshellarg( $key ) . ' bash source/bin/build-release.sh --publish' );
+	same( "$name: stop, nothing is pushed", array( 1, array(), array( 0, '', 0 ), array( 0, '', 0 ) ), array_merge( array( $r[0], $log() ), array_values( $there() ) ) );
+}
 
 // The first run stops after the Release in the new repository.
 $new();

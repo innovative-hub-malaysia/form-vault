@@ -1,6 +1,6 @@
 <?php
 /**
- * Public functions for other plugins, for example GuardNgin. They only read.
+ * Public functions for other plugins, for example GuardNgin. They only read, except form_vault_import_step().
  *
  * Use them with function_exists(), and not before the hook `init`. Not in the main file: PHP declares a function there
  * even when the file stops at its first lines, and then a second copy of this plugin would be a fatal error.
@@ -60,4 +60,54 @@ function form_vault_status() {
  */
 function form_vault_has_test( $form_id, $since ) {
 	return class_exists( 'DFV_Store', false ) && DFV_Install::table_exists() && DFV_Store::has_test( (string) $form_id, (int) $since );
+}
+
+/**
+ * How far is the import from the plugin "Divi Contact Form DB"? Only reads, and gives only numbers.
+ *
+ * @return array {
+ *     @type int  $found    Enquiries in the old plugin now, without its trash.
+ *     @type bool $readable Did the database answer? If not, the other values say nothing.
+ *     @type bool $running  It began and is not at the end.
+ *     @type bool $done     It came to the end.
+ *     @type bool $complete Every enquiry of the old plugin was copied. Only then the old plugin may be switched off.
+ *     @type int  $moved    How many of them were copied, also those that somebody deleted here later.
+ *     @type int  $left     How many could not be copied. They are only in the old plugin.
+ * }
+ */
+function form_vault_import_status() {
+	if ( ! class_exists( 'DFV_Store', false ) ) {
+		return array(
+			'found'    => 0,
+			'readable' => false,
+			'running'  => false,
+			'done'     => false,
+			'complete' => false,
+			'moved'    => 0,
+			'left'     => 0,
+		);
+	}
+	require_once DFV_PLUGIN_DIR . 'includes/class-dfv-import.php';
+	return DFV_Import::numbers();
+}
+
+/**
+ * Copy the next piece of the old enquiries. Call it again while `running` is true, also in a later request: it goes on
+ * where it stopped, and nothing is copied twice. It changes nothing in the old plugin and does not switch it off.
+ *
+ * It does not ask who calls. The caller must check the rights of the person, and the nonce.
+ *
+ * @return array As form_vault_import_status(), and ok: false = nothing was copied now. Another window does it at this
+ *               moment, the database did not answer, or there are no old enquiries.
+ */
+function form_vault_import_step() {
+	$ok = false;
+	if ( class_exists( 'DFV_Store', false ) && DFV_Install::table_exists() ) {
+		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-import.php';
+		$ok = '' === DFV_Import::run()['error'];
+		if ( $ok ) {
+			delete_option( 'dfv_onboarding_pending' ); // The offer in wp-admin to do it.
+		}
+	}
+	return form_vault_import_status() + array( 'ok' => $ok );
 }

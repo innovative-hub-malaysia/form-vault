@@ -182,13 +182,19 @@ first live submission, GA4 DebugView, spam paths).
 
 ## Functions for other plugins
 
-Use them with `function_exists()`, on the hook `init` or later. They only read.
+Use them with `function_exists()`, on the hook `init` or later. They only read,
+except `form_vault_import_step()`.
 
 - `form_vault_status()` - version, `sources` (`divi`, `cf7`), `healthy`,
   `saves_since`, `leads_30_days`, `last_lead`, `oldest_lead`. Numbers and times
   only, nothing about a person.
 - `form_vault_has_test( $form_id, $since )` - did a test of this form arrive
   since this Unix time?
+- `form_vault_import_status()` - how far the import from "Divi Contact Form DB"
+  is: `found`, `readable`, `running`, `done`, `complete`, `moved`, `left`.
+- `form_vault_import_step()` - copies the next piece and gives the same, with
+  `ok`. The caller checks the rights and the nonce, and switches the old plugin
+  off, only when `complete` is true.
 
 In the table, `is_spam` is 0 for a lead, 1 for spam and 2 for a form test. The
 key `_mail` in `fields` says what happened to the email of the form: `sent`,

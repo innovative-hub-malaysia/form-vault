@@ -65,11 +65,17 @@ switch ( $what ) {
 			file_put_contents( "$home/release.json", json_encode( array( 'tag' => $tag, 'draft' => true ) ) );
 			stop( 'connection lost' );
 		}
-		copy( $args[3], "$home/assets/" . basename( $args[3] ) ) || stop( 'no file' );
+		// Files come before the options.
+		for ( $n = 3; '-' !== $args[ $n ][0]; $n++ ) {
+			copy( $args[ $n ], "$home/assets/" . basename( $args[ $n ] ) ) || stop( 'no file' );
+		}
 		$release = array( 'tag' => $tag, 'draft' => false );
 		break;
 	case 'release upload':
-		copy( $args[3], "$home/assets/" . basename( $args[3] ) ) || stop( 'no file' );
+		for ( $n = 3; '-' !== $args[ $n ][0]; $n++ ) {
+			in_array( basename( $args[ $n ] ), $files, true ) && stop( 'the file is there already' );
+			copy( $args[ $n ], "$home/assets/" . basename( $args[ $n ] ) ) || stop( 'no file' );
+		}
 		break;
 	case 'release edit':
 		in_array( '--draft=false', $args, true ) || stop( 'unknown change' );

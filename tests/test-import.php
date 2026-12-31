@@ -430,3 +430,29 @@ group( 'Import: rights', static function () {
 	same( 'not without the secret of the page', 'nonce', shown( array( 'DFV_Onboarding', 'handle_import' ) ) );
 	same( 'nothing happened', 0, count( rows() ) );
 } );
+
+group( 'Import: another plugin does it', static function () {
+	$none = array( 'found' => 0, 'readable' => true, 'running' => false, 'done' => false, 'complete' => false, 'moved' => 0, 'left' => 0 );
+	same( 'nothing there', array( $none, $none + array( 'ok' => false ) ), array( form_vault_import_status(), form_vault_import_step() ) );
+	for ( $i = 1; $i <= 250; $i++ ) {
+		old_entry( $i, array( 'Name' => "Person $i", 'Email' => "p$i@example.com" ), gmdate( 'Y-m-d H:i:s', time() - $i * DAY_IN_SECONDS ) );
+	}
+	update_option( 'dfv_onboarding_pending', 1 );
+	update_option( 'active_plugins', array( 'sb_divi_contact_form_db/sb_divi_contact_form_db.php' ) );
+	same( 'only looking starts nothing', array( array( 'found' => 250 ) + $none, 0 ), array( form_vault_import_status(), count( rows() ) ) );
+	same( 'the first piece', array_replace( $none, array( 'found' => 250, 'running' => true, 'moved' => 200, 'ok' => true ) ), form_vault_import_step() );
+	$GLOBALS['locks']['dfv_import'] = time();
+	same( 'in another window at the same time: not now', array( false, 200 ), array( form_vault_import_step()['ok'], count( rows() ) ) );
+	unset( $GLOBALS['locks']['dfv_import'] );
+	$end = form_vault_import_step();
+	same( 'the last one', array_replace( $none, array( 'found' => 250, 'done' => true, 'complete' => true, 'moved' => 250, 'ok' => true ) ), $end );
+	same( 'the same when asked later', array_diff_key( $end, array( 'ok' => 1 ) ), form_vault_import_status() );
+	same( 'the offer in wp-admin is gone, the old plugin is the work of the other plugin', array( false, 1 ), array( get_option( 'dfv_onboarding_pending' ), count( get_option( 'active_plugins' ) ) ) );
+	old_entry( 300, array( 'Name' => 'Late' ) );
+	same( 'one that came later: not complete', array( 251, false ), array( form_vault_import_status()['found'], form_vault_import_status()['complete'] ) );
+	old_entry( 301, array(), '2024-03-01 09:30:00', array( 'broken' => true ) );
+	form_vault_import_step();
+	$end = form_vault_import_step();
+	same( 'one that cannot be read: done, not complete, and how many', array( true, false, 251, 1 ), array( $end['done'], $end['complete'], $end['moved'], $end['left'] ) );
+	same( 'nothing about a person in it', array(), array_filter( $end, 'is_string' ) );
+} );

@@ -467,6 +467,30 @@ class DFV_Import {
 	}
 
 	/**
+	 * The import in numbers, for form_vault_import_status(). Nothing about a person. It starts nothing.
+	 *
+	 * @return array
+	 */
+	public static function numbers() {
+		$src   = self::detect();
+		$state = self::state();
+		// Of another source, or the old plugin has something behind the last one: this one is not done.
+		$ours  = ! $src || $src['type'] . ':' . $src['name'] === $state['name'];
+		$rest  = $src && $ours ? self::count_source( $src, (int) $state['last'] ) : 0;
+		$state = $ours ? $state : self::blank();
+		$there = self::there( $state ) + (int) $state['gone'];
+		return array(
+			'found'    => $src ? (int) $src['count'] : 0,
+			'readable' => ! self::$unread && null !== $rest,
+			'running'  => (bool) $state['running'],
+			'done'     => (bool) $state['done'],
+			'complete' => ! self::$unread && 0 === $rest && self::complete( $state ),
+			'moved'    => $there,
+			'left'     => $state['done'] ? max( 0, (int) $state['total'] - $there ) : 0,
+		);
+	}
+
+	/**
 	 * How many of the entries that were looked at are in Form Vault.
 	 *
 	 * @param array $state State.
