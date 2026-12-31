@@ -529,7 +529,7 @@ class DFV_Settings_Page {
 					),
 					array(
 						__( 'How long are leads kept?', 'form-vault' ),
-						__( '5 years, unless you choose another time on the Data & Privacy tab: 1 to 10 years, or "Keep until I delete them". Older leads are deleted for good, some every day. After an update or an import of old leads this starts only after 30 days, and a notice tells you before. Form tests are deleted after 30 days.', 'form-vault' ),
+						__( '5 years, unless you choose another time on the Data & Privacy tab: 1 to 10 years, or "Keep until I delete them". Older leads are deleted for good, some every day. After an update, an import of old leads or the choice of a shorter time this starts only after 30 days, and a notice tells you before. Form tests are deleted after 30 days.', 'form-vault' ),
 					),
 					array(
 						__( 'What happens if the plugin is deleted?', 'form-vault' ),
@@ -597,7 +597,7 @@ class DFV_Settings_Page {
 			echo '<strong>' . esc_html( sprintf( __( 'Leads older than %s are deleted for good, some every day.', 'form-vault' ), $choices[ $years ] ) ) . '</strong>';
 			if ( $start > time() ) {
 				/* translators: %s: date. */
-				echo ' ' . esc_html( sprintf( __( 'This starts on %s. Until then nothing is deleted.', 'form-vault' ), DFV_Store::local_time( gmdate( 'Y-m-d H:i:s', $start ), 'Y-m-d' ) ) );
+				echo ' ' . esc_html( sprintf( __( 'This starts on %s. Until then nothing is deleted.', 'form-vault' ), DFV_Cleanup::day( $start ) ) );
 			}
 		} else {
 			echo '<strong>' . esc_html__( 'Leads are kept until a person deletes them.', 'form-vault' ) . '</strong>';
@@ -626,7 +626,7 @@ class DFV_Settings_Page {
 			printf( '<option value="%d"%s>%s</option>', (int) $value, selected( $years, $value, false ), esc_html( $label ) );
 		}
 		echo '</select>';
-		echo '<p class="description">' . esc_html__( 'The number of older ones is what will be deleted. That includes spam and imported leads, and it cannot be undone. Export them first if you need them later. Form tests are always deleted after 30 days.', 'form-vault' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'The number of older ones is what will be deleted. That includes spam and imported leads, and it cannot be undone. When you choose a shorter time, the deletion starts 30 days later, so you can still change it or export your leads. Form tests are always deleted after 30 days.', 'form-vault' ) . '</p>';
 		echo '</td></tr></tbody></table>';
 
 		$log = array_reverse( DFV_Cleanup::log() );
@@ -634,7 +634,7 @@ class DFV_Settings_Page {
 			echo '<details><summary>' . esc_html__( 'What was deleted by age', 'form-vault' ) . '</summary><p>';
 			foreach ( $log as $line ) {
 				/* translators: 1: date, 2: number of leads, 3: number of form tests. */
-				echo esc_html( sprintf( __( '%1$s: leads %2$s, form tests %3$s', 'form-vault' ), DFV_Store::local_time( gmdate( 'Y-m-d H:i:s', (int) $line['time'] ), 'Y-m-d' ), number_format_i18n( (int) $line['leads'] ), number_format_i18n( (int) $line['tests'] ) ) ) . '<br>';
+				echo esc_html( sprintf( __( '%1$s: leads %2$s, form tests %3$s', 'form-vault' ), DFV_Cleanup::day( $line['time'] ), number_format_i18n( $line['leads'] ), number_format_i18n( $line['tests'] ) ) ) . '<br>';
 			}
 			echo '</p></details>';
 		}
@@ -695,6 +695,7 @@ class DFV_Settings_Page {
 		}
 
 		DFV_Settings::save( $settings );
+		DFV_Cleanup::sync();
 
 		wp_safe_redirect(
 			add_query_arg(

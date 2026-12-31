@@ -141,6 +141,19 @@ group( 'An error of another plugin', static function () {
 	same( 'the visitor gets the normal answer', 0, count( rows() ) );
 } );
 
+group( 'The database refuses the lead', static function () {
+	$GLOBALS['wpdb']->query( 'DROP TABLE wp_dfv_submissions' );
+	$GLOBALS['wpdb']->show_errors = true;
+	$file = ABSPATH . 'error.log';
+	$log  = ini_set( 'error_log', $file );
+	$out  = shown( 'visitor', 'mail_sent' );
+	ini_set( 'error_log', (string) $log );
+	same( 'nothing gets into the answer for the visitor', '', $out );
+	same( 'the site shows errors as before', false, $GLOBALS['wpdb']->suppress_errors );
+	$text = (string) file_get_contents( $file );
+	same( 'the error log has it, without the enquiry', array( 1, 0 ), array( substr_count( $text, 'Form Vault could not save an enquiry' ), preg_match( '/ann|hello/i', $text ) ) );
+} );
+
 group( 'Which forms are there', static function () {
 	same( 'only Contact Form 7', array( 'cf7' ), DFV_Plugin::sources() );
 	$GLOBALS['theme'] = 'Divi';

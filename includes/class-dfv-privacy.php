@@ -2,8 +2,11 @@
 /**
  * WordPress' own tools for personal data: Tools > Export Personal Data and Tools > Erase Personal Data.
  *
- * Both look for submissions in which one field is exactly the email address, and for those of the user with that
- * address. An address in the middle of a message does not count: that message is of another person.
+ * Both look for submissions in which one field is exactly the email address. An address in the middle of a message does
+ * not count: that message is of another person.
+ *
+ * Submissions that the user with this address sent while logged in, without that address in a field, may be of other
+ * people. They are never erased here, the message lists them. They are exported when no email address is in them.
  *
  * @package FormVault
  */
@@ -59,7 +62,13 @@ class DFV_Privacy {
 	 */
 	public static function export( $email ) {
 		$items = array();
-		foreach ( DFV_Store::of_person( $email ) as $row ) {
+		$found = DFV_Store::of_person( $email );
+		foreach ( $found['user'] as $row ) {
+			if ( ! preg_match( '/[^\s@]@[^\s@]/', (string) wp_json_encode( $row['fields'], JSON_UNESCAPED_UNICODE ) ) ) {
+				$found['own'][] = $row;
+			}
+		}
+		foreach ( $found['own'] as $row ) {
 			$data = array();
 			foreach ( $row['fields'] as $name => $value ) {
 				if ( '_mail' !== $name ) {
@@ -104,25 +113,41 @@ class DFV_Privacy {
 	}
 
 	/**
-	 * Delete everything that is saved about a person.
+	 * Delete the submissions with this address in a field.
 	 *
 	 * @param string $email Email address.
 	 * @return array
 	 */
 	public static function erase( $email ) {
-		$gone = 0;
-		$left = 0;
-		foreach ( DFV_Store::of_person( $email ) as $row ) {
+		$gone  = 0;
+		$left  = 0;
+		$text  = array();
+		$found = DFV_Store::of_person( $email );
+		foreach ( $found['own'] as $row ) {
 			if ( DFV_Store::delete( $row['id'] ) ) {
 				++$gone;
 			} else {
 				++$left;
 			}
 		}
+		if ( $left ) {
+			$text[] = __( 'Form Vault could not delete some enquiries. Please delete them by hand in the list of submissions.', 'form-vault' );
+		}
+		if ( $found['user'] ) {
+			$list = array();
+			foreach ( $found['user'] as $row ) {
+				$list[] = '#' . (int) $row['id'] . ' (' . DFV_Store::local_time( $row['submitted_at'], 'Y-m-d' ) . ')';
+			}
+			$text[] = sprintf(
+				/* translators: %s: list of submissions with number and date. */
+				__( 'Form Vault did not delete these submissions: %s. This user sent them while logged in, but the email address is in none of their fields, so they may be of other people. Please look at them in the list of submissions and delete them by hand if they are of this person.', 'form-vault' ),
+				implode( ', ', $list )
+			);
+		}
 		return array(
 			'items_removed'  => $gone > 0,
-			'items_retained' => $left > 0,
-			'messages'       => $left ? array( __( 'Form Vault could not delete some enquiries. Please delete them by hand in the list of submissions.', 'form-vault' ) ) : array(),
+			'items_retained' => (bool) $text,
+			'messages'       => $text,
 			'done'           => true,
 		);
 	}

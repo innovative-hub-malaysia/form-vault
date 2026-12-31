@@ -3,8 +3,14 @@
  * Daily clean-up: form tests after 30 days, and leads after the time that is set under Data & Privacy (5 years, unless
  * a person chose something else).
  *
- * No update and no import may delete old leads out of the blue. So the first deletion waits 30 days when leads are
- * there already, and until then a notice says how many will go, and when.
+ * No lead goes out of the blue. A notice says how many will go, and when, and then 30 days go by. This wait starts:
+ *
+ *   - on the first page load with this version, on every website,
+ *   - when a person chooses a shorter time, or a number of years instead of "keep",
+ *   - when old leads appear that were not there the day before (an import, a table from a backup),
+ *   - when the clean-up did not run for some days (an old backup of the whole database, the plugin was switched off).
+ *
+ * After the wait a lead goes on the day it gets too old. The notice says that too.
  *
  * Form Vault stores no uploaded files. A lead has only the name of a file, so there is no file to delete with it, and
  * files of the form plugin or of the media library are never touched.
@@ -21,16 +27,26 @@ class DFV_Cleanup {
 
 	const HOOK = 'dfv_cleanup';
 
-	/** Option: Unix time of the first deletion of leads. Without it no lead is deleted. */
-	const START_OPTION = 'dfv_delete_from';
+	/**
+	 * Option: what was announced, and what the last clean-up saw. Without it no lead is deleted.
+	 *   years  the time that leads are kept, 0 = until a person deletes them
+	 *   start  Unix time of the first deletion
+	 *   limit  leads from before this moment were too old at the last clean-up (GMT), empty when years is 0
+	 *   rest   how many of them were still there after it
+	 *   ran    Unix time of the last clean-up
+	 */
+	const PLAN_OPTION = 'dfv_delete_plan';
 
 	/** Option: what was deleted, one line per day. Only dates and numbers. */
 	const LOG_OPTION = 'dfv_cleanup_log';
 
-	/** Days between an update or an import and the first deletion. */
+	/** Days between the notice and the first deletion. */
 	const WAIT_DAYS = 30;
 
-	/** Rows per day. Many old leads go in pieces, so that no website gets slow. */
+	/** Days without a clean-up that are normal on a website with few visitors. */
+	const GAP_DAYS = 3;
+
+	/** Rows per day, leads and form tests together. Many old leads go in pieces, so that no website gets slow. */
 	const PIECE = 500;
 
 	/** Lines in the log. */
@@ -40,7 +56,7 @@ class DFV_Cleanup {
 	 * Hooks. The timer repairs itself: a website that updates by itself never runs the activation.
 	 */
 	public static function init() {
-		self::set_start();
+		self::sync();
 		add_action( self::HOOK, array( __CLASS__, 'run' ) );
 		add_action( 'admin_notices', array( __CLASS__, 'notice' ) );
 		if ( ! wp_next_scheduled( self::HOOK ) ) {
@@ -49,24 +65,63 @@ class DFV_Cleanup {
 	}
 
 	/**
-	 * The first page load with this version: an empty vault can start now, one with leads waits.
+	 * Compare the plan with the setting. A first plan and a shorter time start the wait, a longer time does not.
 	 */
-	protected static function set_start() {
-		if ( self::start() || null === DFV_Store::numbers() ) {
-			return; // Set already, or the table cannot be read: then nobody knows what is in it, and nothing is deleted.
-		}
-		if ( DFV_Store::count() ) {
+	public static function sync() {
+		$plan  = self::plan();
+		$years = self::years();
+		if ( ! $plan || ( $years && ( ! $plan['years'] || $years < $plan['years'] ) ) ) {
 			self::wait();
-		} else {
-			update_option( self::START_OPTION, time() );
+		} elseif ( $years !== $plan['years'] ) {
+			$rest = $plan['rest'];
+			self::save_plan( $plan['start'], $plan['ran'] );
+			$plan = self::plan();
+			if ( $plan['rest'] > $rest ) {
+				self::save_plan( $plan['start'], $plan['ran'], $rest ); // These appeared since the last clean-up. It has to see that.
+			}
 		}
 	}
 
 	/**
-	 * No deletion of leads in the next 30 days. After an update, and after an import of old leads.
+	 * Announce: no deletion of leads in the next 30 days.
 	 */
 	public static function wait() {
-		update_option( self::START_OPTION, time() + self::WAIT_DAYS * DAY_IN_SECONDS );
+		self::save_plan( time() + self::WAIT_DAYS * DAY_IN_SECONDS, time() );
+	}
+
+	/**
+	 * Save the plan for the time that is set now.
+	 *
+	 * @param int      $start Unix time of the first deletion.
+	 * @param int      $ran   Unix time of the last clean-up.
+	 * @param int|null $rest  Leads that are too old already. Null = count them.
+	 */
+	protected static function save_plan( $start, $ran, $rest = null ) {
+		$years = self::years();
+		$limit = $years ? self::limit( $years, time() ) : '';
+		if ( null === $rest ) {
+			$rest = $years ? DFV_Store::count_older( $limit ) : 0;
+		}
+		update_option( self::PLAN_OPTION, compact( 'years', 'start', 'limit', 'rest', 'ran' ) );
+	}
+
+	/**
+	 * The plan, or null when there is none or it is broken.
+	 *
+	 * @return array|null
+	 */
+	protected static function plan() {
+		$plan = get_option( self::PLAN_OPTION );
+		if ( ! is_array( $plan ) ) {
+			return null;
+		}
+		foreach ( array( 'years', 'start', 'rest', 'ran' ) as $key ) {
+			if ( ! isset( $plan[ $key ] ) || ! is_int( $plan[ $key ] ) ) {
+				return null;
+			}
+		}
+		$limit = isset( $plan['limit'] ) ? $plan['limit'] : null;
+		return $plan['start'] > 0 && ( $plan['years'] ? is_string( $limit ) && DFV_Store::is_day( substr( $limit, 0, 10 ) ) : '' === $limit ) ? $plan : null;
 	}
 
 	/**
@@ -75,8 +130,8 @@ class DFV_Cleanup {
 	 * @return int Unix time, 0 = not known, so nothing is deleted.
 	 */
 	public static function start() {
-		$start = get_option( self::START_OPTION );
-		return is_scalar( $start ) && ctype_digit( (string) $start ) ? (int) $start : 0;
+		$plan = self::plan();
+		return $plan ? $plan['start'] : 0;
 	}
 
 	/**
@@ -128,21 +183,71 @@ class DFV_Cleanup {
 	 * Once a day.
 	 */
 	public static function run() {
-		$tests = DFV_Store::delete_older( gmdate( 'Y-m-d H:i:s', time() - DFV_Formtest::DAYS * DAY_IN_SECONDS ), self::PIECE, true );
-		$leads = 0;
-		$years = self::years();
-		if ( $years && self::start() && self::start() <= time() ) {
-			$leads = DFV_Store::delete_older( self::limit( $years, time() ), self::PIECE );
+		self::sync();
+		$plan = self::plan();
+		$left = self::PIECE - self::deleted_today();
+		$gone = DFV_Store::delete_older( gmdate( 'Y-m-d H:i:s', time() - DFV_Formtest::DAYS * DAY_IN_SECONDS ), $left, true );
+		self::write_log( 0, $gone );
+		if ( ! $plan ) {
+			return; // The plan could not be saved.
 		}
-		if ( $tests || $leads ) {
-			$log   = self::log();
-			$log[] = array(
-				'time'  => time(),
-				'leads' => $leads,
-				'tests' => $tests,
-			);
-			update_option( self::LOG_OPTION, array_slice( $log, -self::LOG_LINES ), false );
+		if ( ! $plan['years'] ) {
+			self::save_plan( $plan['start'], time() );
+			return;
 		}
+		if ( abs( time() - $plan['ran'] ) > self::GAP_DAYS * DAY_IN_SECONDS || DFV_Store::count_older( $plan['limit'] ) > $plan['rest'] ) {
+			self::wait(); // Nobody was told about these.
+			return;
+		}
+		if ( $plan['start'] <= time() ) {
+			self::write_log( DFV_Store::delete_older( self::limit( $plan['years'], time() ), $left - $gone ), 0 );
+		}
+		self::save_plan( $plan['start'], time() );
+	}
+
+	/**
+	 * How many rows were deleted today.
+	 *
+	 * @return int
+	 */
+	protected static function deleted_today() {
+		$log  = self::log();
+		$last = end( $log );
+		return $last && self::day( $last['time'] ) === self::day( time() ) ? $last['leads'] + $last['tests'] : 0;
+	}
+
+	/**
+	 * Add to the line of today.
+	 *
+	 * @param int $leads Leads.
+	 * @param int $tests Form tests.
+	 */
+	protected static function write_log( $leads, $tests ) {
+		if ( ! $leads && ! $tests ) {
+			return;
+		}
+		$log = self::log();
+		if ( self::deleted_today() ) {
+			$last   = array_pop( $log );
+			$leads += $last['leads'];
+			$tests += $last['tests'];
+		}
+		$log[] = array(
+			'time'  => time(),
+			'leads' => $leads,
+			'tests' => $tests,
+		);
+		update_option( self::LOG_OPTION, array_slice( $log, -self::LOG_LINES ), false );
+	}
+
+	/**
+	 * The day of a moment, in the time zone of the website.
+	 *
+	 * @param int $time Unix time.
+	 * @return string Y-m-d.
+	 */
+	public static function day( $time ) {
+		return DFV_Store::local_time( gmdate( 'Y-m-d H:i:s', $time ), 'Y-m-d' );
 	}
 
 	/**
@@ -152,11 +257,18 @@ class DFV_Cleanup {
 	 */
 	public static function log() {
 		$log = get_option( self::LOG_OPTION, array() );
-		return is_array( $log ) ? array_values( $log ) : array();
+		return is_array( $log ) ? array_values(
+			array_filter(
+				$log,
+				static function ( $line ) {
+					return isset( $line['time'], $line['leads'], $line['tests'] ) && is_int( $line['time'] ) && is_int( $line['leads'] ) && is_int( $line['tests'] );
+				}
+			)
+		) : array();
 	}
 
 	/**
-	 * Before the first deletion: how many leads will go, when, and what a person can do. On the dashboard, the Plugins
+	 * During the wait: how many leads will go, when, and what a person can do. On the dashboard, the Plugins
 	 * screen and the screens of Form Vault, for those who can change the setting.
 	 */
 	public static function notice() {
@@ -175,9 +287,9 @@ class DFV_Cleanup {
 		echo esc_html(
 			sprintf(
 				/* translators: 1: time, for example 5 years, 2: date, 3: number of submissions. */
-				__( 'leads older than %1$s will be deleted, starting on %2$s. Submissions that will be too old on that day: %3$s. Until then nothing is deleted. You can export them, or choose another time.', 'form-vault' ),
+				__( 'leads older than %1$s will be deleted, starting on %2$s. Submissions that will be too old on that day: %3$s. Until then nothing is deleted. After that each lead goes when it gets older than %1$s. You can export them, or choose another time.', 'form-vault' ),
 				$choices[ $years ],
-				DFV_Store::local_time( gmdate( 'Y-m-d H:i:s', $start ), 'Y-m-d' ),
+				self::day( $start ),
 				number_format_i18n( $count )
 			)
 		);

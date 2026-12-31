@@ -105,7 +105,9 @@ class DFV_Store {
 			return false;
 		}
 
-		$ok = $wpdb->insert( DFV_Install::table_name(), $row, $formats ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		// With WP_DEBUG WordPress prints a database error. That would break the answer of the form plugin to the browser.
+		$shown = $wpdb->suppress_errors( true );
+		$ok    = $wpdb->insert( DFV_Install::table_name(), $row, $formats ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		if ( false === $ok ) {
 			// WordPress refuses the whole row when one text has a character that the table cannot hold, for example an
 			// emoji in the title of the page. The lead is worth more than that character. The fields are safe: JSON
@@ -116,6 +118,10 @@ class DFV_Store {
 				}
 			}
 			$ok = $wpdb->insert( DFV_Install::table_name(), $row, $formats ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+		$wpdb->suppress_errors( $shown );
+		if ( false === $ok ) {
+			error_log( 'Form Vault could not save an enquiry: ' . $wpdb->last_error ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- a lost lead must leave a trace.
 		}
 
 		return ( false === $ok ) ? false : (int) $wpdb->insert_id;
@@ -395,33 +401,40 @@ class DFV_Store {
 	}
 
 	/**
-	 * All submissions of one person: one field is exactly this address, or it was sent by the user with this address.
+	 * All submissions of one person, tests and spam too.
 	 *
 	 * @param string $email Email address.
-	 * @return array List of decoded rows, tests and spam too.
+	 * @return array own  = one field is exactly this address.
+	 *               user = sent by the user with this address while logged in, without this address in a field. Somebody
+	 *                      in an office may type in the enquiries of clients, so these may be of other people.
 	 */
 	public static function of_person( $email ) {
 		global $wpdb;
+		$out   = array(
+			'own'  => array(),
+			'user' => array(),
+		);
 		$email = strtolower( trim( (string) $email ) );
 		if ( ! is_email( $email ) ) {
-			return array();
+			return $out;
 		}
 		$user  = get_user_by( 'email', $email );
 		$user  = $user ? (int) $user->ID : 0;
 		$table = DFV_Install::table_name();
 		// The database only makes a first choice, because "ann@example.com" is also a part of "joann@example.com".
 		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE ( user_id > 0 AND user_id = %d ) OR fields LIKE %s ORDER BY id ASC", $user, '%' . $wpdb->esc_like( self::in_json( $email ) ) . '%' ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
-		$out  = array();
 		foreach ( (array) $rows as $row ) {
-			$row  = self::decode_row( $row );
-			$mine = $user && $user === (int) $row['user_id'];
+			$row = self::decode_row( $row );
+			$own = false;
 			foreach ( $row['fields'] as $value ) {
 				foreach ( (array) $value as $one ) {
-					$mine = $mine || ( is_scalar( $one ) && strtolower( trim( (string) $one ) ) === $email );
+					$own = $own || ( is_scalar( $one ) && strtolower( trim( (string) $one ) ) === $email );
 				}
 			}
-			if ( $mine ) {
-				$out[] = $row;
+			if ( $own ) {
+				$out['own'][] = $row;
+			} elseif ( $user && $user === (int) $row['user_id'] ) {
+				$out['user'][] = $row;
 			}
 		}
 		return $out;
