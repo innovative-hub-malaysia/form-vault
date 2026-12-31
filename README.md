@@ -125,17 +125,12 @@ with the date and the numbers, shown on the same tab. Before the first deletion 
 notice in wp-admin says for 30 days how many leads will go and when. These 30 days
 start on the first page load with 2.0.0, when a person chooses a shorter time,
 when old leads appear (an import, a table from a backup), and when the clean-up
-did not run for more than 3 days (an old backup of the database, the plugin was
-switched off). A longer time needs no wait. Form Vault stores no uploaded
-files, only their names, so there are no files to delete with a lead.
-
-WordPress runs the clean-up only when somebody visits the website. With few
-visitors there are often more than 3 days between two of them, and the old leads
-must go there too. So days without a clean-up do not start a new wait
-
-- while a wait runs and in the 30 days after it, unless they are more than 30,
-- after a wait that came from such days, until the next deletion, unless they are
-  now more than twice as many as before that wait.
+did not run for more than 30 days (an old backup of the database, the plugin was
+switched off). That last reason never counts twice without a deletion in between:
+WordPress runs the clean-up only when somebody visits the website, and the old
+leads of a website with few visitors must go too. A longer time needs no wait.
+Form Vault stores no uploaded files, only their names, so there are no files to
+delete with a lead.
 
 ## Verification status (first site: 2026-07-28)
 
