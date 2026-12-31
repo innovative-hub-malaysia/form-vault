@@ -320,6 +320,19 @@ class DFV_Admin_List {
 		header( 'Content-Disposition: attachment; filename=form-vault-' . wp_date( 'Ymd-His' ) . '.csv' );
 
 		$out = fopen( 'php://output', 'w' );
+		self::write_csv( $out, $rows );
+		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- streaming CSV.
+		exit;
+	}
+
+	/**
+	 * The whole CSV. It starts with the mark for UTF-8, without it Excel shows Chinese names as nonsense.
+	 *
+	 * @param resource $out  Output.
+	 * @param array[]  $rows Submissions.
+	 */
+	public static function write_csv( $out, array $rows ) {
+		fwrite( $out, "\xEF\xBB\xBF" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- streaming CSV.
 		self::csv_line(
 			$out,
 			array( 'id', 'submitted_at_gmt', 'status', 'is_spam', 'source', 'form_id', 'form_name', 'page_id', 'page_title', 'page_url', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'landing_page', 'referrer', 'device', 'ip', 'fields_json', 'submitted_at_local' ) // Appended last so 1.1.0 column positions hold.
@@ -349,14 +362,12 @@ class DFV_Admin_List {
 						$row['referrer'],
 						$row['device'],
 						$row['ip'],
-						wp_json_encode( $row['fields'] ),
+						wp_json_encode( $row['fields'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ),
 						DFV_Store::local_time( $row['submitted_at'], 'Y-m-d H:i:s' ), // Site timezone.
 					)
 				)
 			);
 		}
-		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- streaming CSV.
-		exit;
 	}
 
 	/**

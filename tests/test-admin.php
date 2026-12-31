@@ -45,6 +45,18 @@ group( 'CSV', static function () {
 	same( 'the text is still there', $bad, json_decode( $cells[1], true )['m'] );
 } );
 
+group( 'CSV with other languages', static function () {
+	$_COOKIE['dfv_attr'] = addslashes( json_encode( array( 'l' => array( 's' => 'google' ), 'f' => array( 'c' => '春节' ) ) ) );
+	lead( array( 'name' => "陈美玲 Nur'Aisyah Çelik", 'm' => '=1+1' ) );
+	$out = fopen( 'php://memory', 'w+' );
+	DFV_Admin_List::write_csv( $out, DFV_Store::query( array() ) );
+	rewind( $out );
+	$text = stream_get_contents( $out );
+	same( 'Excel sees that it is UTF-8', "\xEF\xBB\xBFid,submitted_at_gmt", substr( $text, 0, 22 ) );
+	same( 'a person can read the names, the campaign too', array( 1, 1, 0 ), array( substr_count( $text, "陈美玲 Nur'Aisyah Çelik" ), substr_count( $text, '春节' ), substr_count( $text, '\\u' ) ) );
+	same( 'two lines', 2, substr_count( $text, "\n" ) );
+} );
+
 group( 'Rights', static function () {
 	lead( array( 'a' => 'b' ) );
 	$_GET     = array( 'id' => 1, 'do' => 'delete' );

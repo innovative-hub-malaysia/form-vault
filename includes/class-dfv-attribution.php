@@ -138,7 +138,7 @@ class DFV_Attribution {
 			}
 			if ( $other ) {
 				$attribution['_extra_fields'] = array(
-					( 'f' === $secondary ? '_first_touch' : '_last_touch' ) => wp_json_encode( $other ),
+					( 'f' === $secondary ? '_first_touch' : '_last_touch' ) => wp_json_encode( $other, JSON_UNESCAPED_UNICODE ),
 				);
 			}
 		}
