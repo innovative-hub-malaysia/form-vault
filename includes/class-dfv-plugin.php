@@ -193,6 +193,11 @@ final class DFV_Plugin {
 		}
 		$error = get_option( DFV_Install::ERROR_OPTION );
 		if ( empty( $error ) ) {
+			if ( ! DFV_Install::table_exists() ) {
+				echo '<div class="notice notice-error"><p><strong>Form Vault:</strong> ';
+				esc_html_e( 'the table with the submissions is missing in the database, so new enquiries are NOT saved. The forms and their emails still work. Put back a backup of the database that has this table. Without a backup: switch Form Vault off and on again, then it starts with an empty table.', 'form-vault' );
+				echo '</p></div>';
+			}
 			return;
 		}
 		echo '<div class="notice notice-error"><p><strong>Form Vault:</strong> ';

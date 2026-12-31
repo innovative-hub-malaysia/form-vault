@@ -57,6 +57,16 @@ group( 'CSV with other languages', static function () {
 	same( 'two lines', 2, substr_count( $text, "\n" ) );
 } );
 
+group( 'The table is missing', static function () {
+	same( 'it is there: no warning', '', shown( array( 'DFV_Plugin', 'install_error_notice' ) ) );
+	$GLOBALS['user']['caps'] = array( 'activate_plugins' );
+	same( 'nor for an administrator', '', shown( array( 'DFV_Plugin', 'install_error_notice' ) ) );
+	$GLOBALS['wpdb']->query( 'DROP TABLE wp_dfv_submissions' );
+	same( 'it is not: wp-admin says that nothing is saved', 1, preg_match( '/notice-error.*new enquiries are NOT saved/s', shown( array( 'DFV_Plugin', 'install_error_notice' ) ) ) );
+	$GLOBALS['user']['caps'] = array( 'edit_posts' );
+	same( 'not for an editor', '', shown( array( 'DFV_Plugin', 'install_error_notice' ) ) );
+} );
+
 group( 'Rights', static function () {
 	lead( array( 'a' => 'b' ) );
 	$_GET     = array( 'id' => 1, 'do' => 'delete' );
