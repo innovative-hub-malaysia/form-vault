@@ -211,7 +211,7 @@ class DFV_Admin_List {
 
 		if ( $pick ) {
 			DFV_UI::form( '', array( 'back' => http_build_query( $chosen ) ), 'fv-several' );
-			echo '<button disabled hidden></button>'; // The Enter key presses the first button of a form. In a tick box it must not mark anything as spam.
+			echo '<button name="do" value="" hidden></button>'; // The Enter key in a tick box presses the first button of the form. This one does nothing.
 			self::several();
 		}
 		echo '<div class="fv-card fv-list">';

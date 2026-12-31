@@ -74,8 +74,11 @@
 
 	// With the arrow keys every step is a "change". Then the button "Search" sends the filter, not the first step.
 	var keys = false;
-	box.addEventListener( 'keydown', function () {
+	box.addEventListener( 'keydown', function ( e ) {
 		keys = true;
+		if ( 'Enter' === e.key && 'ids[]' === e.target.name ) {
+			e.preventDefault(); // It would load the page again, without the ticks.
+		}
 	} );
 	box.addEventListener( 'pointerdown', function () {
 		keys = false;

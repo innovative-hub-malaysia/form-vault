@@ -276,7 +276,8 @@ group( 'Choose several', static function () {
 	}
 	$html = listed( array( 'pick' => 1 ) );
 	same( 'boxes, only then', array( 3, 0 ), array( substr_count( $html, 'name="ids[]"' ), substr_count( listed(), 'name="ids[]"' ) ) );
-	same( 'the Enter key in a box does nothing: the first button of the form is off', 1, preg_match( '~<form[^>]*id="fv-several"[^>]*>(?:<input[^>]*>)*<button disabled hidden></button>~', $html ) );
+	same( 'the Enter key in a box does nothing: the first button of the form is an empty one', 1, preg_match( '~<form[^>]*id="fv-several"[^>]*>(?:<input[^>]*>)*<button name="do" value="" hidden></button>~', $html ) );
+	same( 'and that button changes nothing', array( '&s=a', array( 0, 0, 0 ) ), array( press_button( array( 'do' => '', 'ids' => array( 1, 2 ), 'back' => 's=a' ) ), array_map( 'intval', array_column( rows(), 'is_spam' ) ) ) );
 	press_button( array( 'do' => 'spam', 'ids' => array( 1, 2 ), 'back' => 's=a' ) );
 	same( 'spam', array( 1, 1, 0 ), array_map( 'intval', array_column( rows(), 'is_spam' ) ) );
 	press_button( array( 'do' => 'read', 'ids' => array( 3 ) ) );
