@@ -107,7 +107,7 @@ class DFV_Onboarding {
 		$text = sprintf( _n( 'The old plugin for Divi forms has %s enquiry.', 'The old plugin for Divi forms has %s enquiries.', $src['count'], 'form-vault' ), number_format_i18n( $src['count'] ) );
 		$text .= ' ' . __( 'They can be copied into Form Vault, with their date and fields. Nothing is taken away from the old plugin.', 'form-vault' );
 		$text .= ' ' . ( DFV_Import::state()['unsure']
-			? __( 'Pressing again never makes doubles. But leads that were deleted in Form Vault before the update to version 2 can come back.', 'form-vault' )
+			? __( 'Pressing again never makes doubles. But enquiries that were deleted in Form Vault before the update to version 2 can come back.', 'form-vault' )
 			: __( 'Pressing again never makes doubles, and never brings back what you deleted in Form Vault.', 'form-vault' ) );
 		$text .= ' ' . __( 'Somebody asked to be erased? Delete their enquiry in the old plugin first.', 'form-vault' );
 		if ( DFV_Import::legacy_plugin_file() ) {

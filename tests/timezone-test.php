@@ -46,7 +46,7 @@ PHP_VERSION_ID < 80100 && $where->setAccessible( true );
 ok( DFV_Store::local_day_edge_to_gmt( '2026-09-15', '00:00:00' ) === '2026-09-14 16:00:00', 'KL from-edge -> GMT' );
 ok( DFV_Store::local_day_edge_to_gmt( '2026-09-15', '23:59:59' ) === '2026-09-15 15:59:59', 'KL to-edge -> GMT' );
 list( , $vals ) = $where->invoke( null, array( 'date_from' => '2026-09-15', 'date_to' => '2026-09-15' ) );
-ok( $vals === array( '2026-09-14 16:00:00', '2026-09-15 15:59:59' ), 'build_where binds GMT edges: ' . json_encode( $vals ) );
+ok( array_slice( $vals, 0, 2 ) === array( '2026-09-14 16:00:00', '2026-09-15 15:59:59' ), 'build_where binds GMT edges: ' . json_encode( $vals ) );
 
 ok( DFV_Store::local_time( '2026-09-15 15:30:00', 'Y-m-d H:i' ) === '2026-09-15 23:30', 'display -> site time' );
 ok( DFV_Store::local_time( '2026-09-15 17:00:00', 'Y-m-d H:i' ) === '2026-09-16 01:00', 'display rolls to next local day' );

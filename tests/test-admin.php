@@ -33,28 +33,63 @@ function read_like_excel( $text ) {
 	return $cells;
 }
 
+/** The file for Excel, line by line. */
+function csv( $rows ) {
+	$out = fopen( 'php://memory', 'w+' );
+	DFV_CSV::write( $out, $rows );
+	rewind( $out );
+	$text  = stream_get_contents( $out );
+	$cells = read_like_excel( substr( $text, 3 ) );
+	$width = count( read_like_excel( strstr( substr( $text, 3 ), "\n", true ) . "\n" ) );
+	return array( array_chunk( $cells, $width ), $text );
+}
+
 group( 'CSV', static function () {
 	$bad  = '",=HYPERLINK("https://evil.example","x"),"';
 	$out  = fopen( 'php://memory', 'w+' );
-	$line = array_map( array( 'DFV_Admin_List', 'csv_safe' ), array( '1', wp_json_encode( array( 'm' => $bad ) ), '=1+1', '+60123', '-1', '@x', "\t=1", "\r=1", "\n=1", 'normal', 5 ) );
-	DFV_Admin_List::csv_line( $out, $line );
+	$line = array( '1', wp_json_encode( array( 'm' => $bad ) ), '=1+1', '+60123', '-1', '@x', "\t=1", "\r=1", "\n=1", 'normal', 5 );
+	DFV_CSV::line( $out, $line );
 	rewind( $out );
 	$cells = read_like_excel( stream_get_contents( $out ) );
 	same( 'a visitor cannot start a new cell', count( $line ), count( $cells ) );
 	same( 'no cell starts with a formula', array(), preg_grep( '/^[=+\-@\t\r\n]/', $cells ) );
 	same( 'the text is still there', $bad, json_decode( $cells[1], true )['m'] );
+	lead( array( '-1' => 'x', '=cmd' => '=1+1', 'name' => '=2+2' ) );
+	list( $table ) = csv( rows() );
+	same( 'nor the name of a field', array( array(), array() ), array( preg_grep( '/^[=+\-@]/', $table[0] ), preg_grep( '/^[=+\-@]/', $table[1] ) ) );
 } );
 
 group( 'CSV with other languages', static function () {
 	$_COOKIE['dfv_attr'] = addslashes( json_encode( array( 'l' => array( 's' => 'google' ), 'f' => array( 'c' => '春节' ) ) ) );
 	lead( array( 'name' => "陈美玲 Nur'Aisyah Çelik", 'm' => '=1+1' ) );
-	$out = fopen( 'php://memory', 'w+' );
-	DFV_Admin_List::write_csv( $out, DFV_Store::query( array() ) );
-	rewind( $out );
-	$text = stream_get_contents( $out );
-	same( 'Excel sees that it is UTF-8', "\xEF\xBB\xBFid,submitted_at_gmt", substr( $text, 0, 22 ) );
+	list( , $text ) = csv( DFV_Store::query( array() ) );
+	same( 'Excel sees that it is UTF-8', "\xEF\xBB\xBFDate,\"Email sent?\",Name,", substr( $text, 0, 27 ) );
 	same( 'a person can read the names, the campaign too', array( 1, 1, 0 ), array( substr_count( $text, "陈美玲 Nur'Aisyah Çelik" ), substr_count( $text, '春节' ), substr_count( $text, '\\u' ) ) );
 	same( 'two lines', 2, substr_count( $text, "\n" ) );
+} );
+
+group( 'CSV: one column for each field', static function () {
+	lead( array( 'your-name' => 'Ann', 'your-email' => 'ann@example.com', 'your-message' => "Hello\nyou", 'company-name' => 'ACME' ), array( 'source' => 'cf7', 'mail' => 'failed', 'form_name' => 'Contact form 1', 'page_title' => 'Contact' ) );
+	lead( array( 'first-name' => 'Tan', 'last-name' => 'Wei', 'phone' => '0123', 'size' => array( 'S', 'M' ), 'company_name' => 'Shop' ) );
+	lead( array( 'name' => 'Spam', 'email' => 'none', 'm' => 'https://a.example https://b.example https://c.example' ) );
+	lead( array( 'name' => 'IHTEST' ) );
+	list( $table, $text ) = csv( rows() );
+	$head = array_flip( $table[0] );
+	$col  = static function ( $name ) use ( $table, $head ) {
+		return array_column( array_slice( $table, 1 ), $head[ $name ] );
+	};
+	same( 'the first ones; an email field with another text has its own column', array( 'Date', 'Email sent?', 'Name', 'Email', 'Phone', 'Message', 'Company name', 'Size', 'Email', 'M', 'Form', 'Page', 'Number' ), array_slice( $table[0], 0, 13 ) );
+	same( 'name, also from two fields', array( 'Ann', 'Tan Wei', 'Spam', 'IHTEST' ), $col( 'Name' ) );
+	same( 'the same field of two forms is one column', array( 'ACME', 'Shop', '', '' ), $col( 'Company name' ) );
+	same( 'a list of choices', array( '', 'S, M', '', '' ), $col( 'Size' ) );
+	same( 'the email', array( 'Not sent', 'Not checked yet', '', '' ), $col( 'Email sent?' ) );
+	same( 'spam and tests say so', array( '', '', 'Spam', 'Test' ), $col( 'Spam or test?' ) );
+	same( 'a message with two lines is one cell', "Hello\nyou", $col( 'Message' )[0] );
+	for ( $i = 0; $i < 80; $i++ ) {
+		lead( array( 'x' . $i => 'bot' . $i ) );
+	}
+	list( $table, $text ) = csv( rows() );
+	same( 'a bot cannot make a thousand columns, and nothing is lost', array( true, 80 ), array( count( $table[0] ) < 90, preg_match_all( '/bot\d+/', $text ) ) );
 } );
 
 group( 'The table is missing', static function () {
@@ -84,8 +119,7 @@ group( 'Two copies on the Plugins page', static function () {
 
 group( 'Rights', static function () {
 	lead( array( 'a' => 'b' ) );
-	$_GET     = array( 'id' => 1, 'do' => 'delete' );
-	$_POST    = array( 'mode' => 'range', 'from' => '2020-01-01', 'to' => '2099-01-01', 'tab' => 'data', 'keep_years' => '2', 'purge_on_uninstall' => '1' );
+	$_POST    = array( 'id' => 1, 'do' => 'delete', 'mode' => 'range', 'from' => '2020-01-01', 'to' => '2099-01-01', 'tab' => 'data', 'keep_years' => '2', 'purge_on_uninstall' => '1' );
 	$handlers = array(
 		'row action' => array( array( 'DFV_Admin_List', 'handle_row_action' ), 'dfv_list_action', '_wpnonce' ),
 		'export'     => array( array( 'DFV_Admin_List', 'handle_export' ), 'dfv_list_action', '_wpnonce' ),
@@ -114,29 +148,166 @@ group( 'Rights', static function () {
 	same( 'no address that is open to visitors', 0, preg_match( '/wp_ajax_|admin_post_nopriv|register_rest_route/', $hooks ) );
 } );
 
-group( 'List', static function () {
+/** Press a button on a screen of Form Vault. Gives the address of the next page. */
+function press_button( $post ) {
 	$GLOBALS['user']['caps'] = array( 'manage_options' );
-	lead( array( 'name' => str_repeat( '名', 100 ) ), array( 'mail' => 'failed', 'source' => 'cf7', 'form_id' => '12', 'form_name' => 'Contact form 1' ) );
+	$_REQUEST                = array( '_wpnonce' => 'nonce-dfv_list_action' );
+	$_POST                   = array_map( 'addslashes_deep', $post );
+	$to                      = shown( array( 'DFV_Admin_List', 'handle_row_action' ) );
+	$_POST                   = array();
+	return str_replace( 'go: https://www.example.com/wp-admin/admin.php?page=dfv-submissions', '', $to );
+}
+function addslashes_deep( $v ) {
+	return is_array( $v ) ? array_map( 'addslashes_deep', $v ) : addslashes( (string) $v );
+}
+
+/** The list as a person reads it. */
+function listed( $get = array() ) {
+	$GLOBALS['user']['caps'] = array( 'manage_options' );
+	$_GET                    = $get;
+	$html                    = shown( array( 'DFV_Admin_List', 'render' ) );
+	$_GET                    = array();
+	return $html;
+}
+
+/** The names in the list. */
+function who_is_listed( $html ) {
+	preg_match_all( '~<span class="fv-who"><b>(.*?)(?: <i.*?)?</b>~', $html, $m );
+	return $m[1];
+}
+
+group( 'The list', static function () {
+	$html = listed();
+	same( 'nothing yet', array( 1, 1 ), array( substr_count( $html, 'No enquiry yet<' ), substr_count( $html, 'No enquiry yet.<' ) ) );
+	lead( array( 'name' => str_repeat( '名', 100 ), 'message' => 'Hello' ), array( 'mail' => 'failed', 'source' => 'cf7', 'form_id' => '12', 'form_name' => 'Contact form 1' ) );
 	lead( array( 'name' => 'IHTEST' ) );
-	lead( array( 'name' => '<script>x</script>&' ), array( 'mail' => 'sent' ) );
-	$list = new DFV_List_Table();
-	$r    = rows();
-	same( 'a long Chinese name is shown', true, false !== strpos( $list->column_lead( $r[0] ), str_repeat( '名', 87 ) . '...' ) );
-	same( 'the email did not go out', true, false !== strpos( $list->column_state( $r[0] ), 'Email not sent' ) );
-	same( 'a test says so', 1, preg_match( '/Test<.*not counted, deleted after 30 days/', $list->column_state( $r[1] ) ) );
-	same( 'a sent one has no note', 0, preg_match( '/Email|Test/', $list->column_state( $r[2] ) ) );
-	$_GET = array( 'view' => 1 );
-	same( 'detail: the only copy', 1, preg_match( '/Email of the form.*NOT sent/s', shown( array( 'DFV_Admin_List', 'render' ) ) ) );
-	$_GET = array( 'view' => 2 );
-	$html = shown( array( 'DFV_Admin_List', 'render' ) );
-	same( 'detail of a test: why, until when, and the way out', 1, preg_match( '/Form test: .*will be deleted after ' . wp_date_kl( 30 ) . '.*Mark genuine/s', $html ) );
-	$_GET                 = array( 'id' => 2, 'do' => 'genuine' );
-	$_REQUEST['_wpnonce'] = 'nonce-dfv_list_action';
-	shown( array( 'DFV_Admin_List', 'handle_row_action' ) );
-	same( 'a person makes it a lead', 0, (int) rows()[1]['is_spam'] );
+	lead( array( 'name' => '<script>x</script>&', 'm' => "it's" ), array( 'mail' => 'sent', 'source' => 'cf7' ) );
+	lead( array( 'name' => 'Maybe' ), array( 'mail' => 'unknown', 'source' => 'cf7' ) );
+	lead( array( 'name' => 'Divi' ) );
+	lead( array( 'name' => 'Links', 'm' => 'https://a.example https://b.example https://c.example' ) );
+	$html = listed();
+	same( 'without spam and tests, a long name is cut', array( str_repeat( '名', 57 ) . '...', 'x&amp;', 'Maybe', 'Divi' ), array_values( array_intersect( array( str_repeat( '名', 57 ) . '...', 'x&amp;', 'Maybe', 'Divi', 'IHTEST', 'Links' ), who_is_listed( $html ) ) ) );
+	same( 'the card at the top', array( 1, 1, 1 ), array( substr_count( $html, '2 enquiries were not sent by email' ), substr_count( $html, 'For 1 of them it is not certain.' ), substr_count( $html, '1 enquiry is not checked yet.' ) ) );
+	same( 'the numbers on the buttons', array( 'All 4', 'Not sent by email 2', 'Not checked yet 1', 'Spam 1', 'Tests 1' ), preg_match_all( '~class="fv-pill"[^>]*>([^<]+)<~', $html, $m ) ? $m[1] : array() );
+	same( 'the states', array( 'Not sent' => 1, 'Sent' => 1, 'Maybe not sent' => 1, 'Not checked yet' => 1 ), array_count_values( preg_match_all( '~<strong[^>]*>([^<]+)</strong>~', $html, $m ) ? $m[1] : array() ) + array( 'Not sent' => 0 ) );
+	same( 'new ones say so', 4, substr_count( $html, '>New<' ) );
+	same( 'not sent by email', array( 2, 1, 0 ), array( count( who_is_listed( listed( array( 'mail' => 'unsent' ) ) ) ), substr_count( listed( array( 'mail' => 'unsent' ) ), 'Mark these 2 as done' ), substr_count( listed(), 'as done' ) ) );
+	same( 'not checked yet', array( 'Divi' ), who_is_listed( listed( array( 'mail' => 'ask' ) ) ) );
+	same( 'spam and tests, also with the links from "Numbers"', array( array( 'Links' ), array( 'IHTEST' ), 4 ), array( who_is_listed( listed( array( 'spam' => '1' ) ) ), who_is_listed( listed( array( 'spam' => '2' ) ) ), count( who_is_listed( listed( array( 'spam' => '0' ) ) ) ) ) );
+	same( 'a word, a form', array( array( 'Maybe' ), 1 ), array( who_is_listed( listed( array( 's' => 'maybe' ) ) ), count( who_is_listed( listed( array( 'form' => '12' ) ) ) ) ) );
+	$html = listed( array( 's' => '"><b>&x', 'form' => '12' ) );
+	same( 'what a person searches is safe on the page', array( 0, 1 ), array( substr_count( $html, '"><b>&x' ), substr_count( $html, 'value="&quot;&gt;&amp;x"' ) ) );
+	lead( array( 'name' => 'a&b c' ) );
+	same( 'the file for Excel is of the same list', 1, preg_match( '~action=dfv_export_csv[^"]*s=a%26b(%20|\\+)c~', listed( array( 's' => 'a&b c' ) ) ) );
+	DFV_Store::delete( 7 );
+	same( 'nothing found, and the way back', 1, preg_match( '~Nothing found\.</b><a class="fv-btn" href="https://www.example.com/wp-admin/admin.php\?page=dfv-submissions">Show all enquiries~', listed( array( 's' => 'nobody' ) ) ) );
+	DFV_Store::update_fields( 5, array( 'submitted_at' => gmdate( 'Y-m-d H:i:s', time() - 40 * DAY_IN_SECONDS ) ) );
+	same( 'last 30 days, and two dates', array( 3, array( 'Divi' ) ), array( count( who_is_listed( listed( array( 'when' => '30' ) ) ) ), who_is_listed( listed( array( 'when' => 'dates', 'from' => wp_date_kl( -41 ), 'to' => wp_date_kl( -39 ) ) ) ) ) );
+	same( 'old links with dates go on working', array( 'Divi' ), who_is_listed( listed( array( 'to' => wp_date_kl( -30 ) ) ) ) );
 	same( 'forms by name', array( 12 => 'Contact form 1', 'f1' => 'f1' ), DFV_Store::forms() );
-	$_GET = array( 'spam' => '2' );
-	same( 'filter for tests', 0, count( DFV_Store::query( DFV_Admin_List::current_filters() ) ) );
+	for ( $i = 0; $i < 60; $i++ ) {
+		lead( array( 'name' => "P$i" ) );
+	}
+	same( 'pages', array( 50, 14, 1, 1 ), array( count( who_is_listed( listed() ) ), count( who_is_listed( listed( array( 'paged' => 2 ) ) ) ), substr_count( listed(), 'Page 1 of 2' ), substr_count( listed( array( 'paged' => 99 ) ), 'Page 2 of 2' ) ) );
+} );
+
+group( 'All fine', static function () {
+	lead( array( 'name' => 'Ann' ), array( 'mail' => 'sent', 'source' => 'cf7' ) );
+	same( 'all sent', array( 1, 1 ), array( substr_count( listed(), '>All fine<' ), substr_count( listed(), 'Every enquiry was sent by email.' ) ) );
+	lead( array( 'name' => 'Ben' ) );
+	same( 'one is not checked: not "All fine"', array( 0, 1, 1 ), array( substr_count( listed(), '>All fine<' ), substr_count( listed(), '>Nothing to do now<' ), substr_count( listed(), '1 enquiry is not checked yet.' ) ) );
+	form_vault_mark_checked( 0, time() );
+	same( 'checked: no failure found, not "sent"', array( 1, 1, 0 ), array( substr_count( listed(), '>All fine<' ), substr_count( listed(), 'No failed emails found.' ), substr_count( listed(), 'Every enquiry was sent' ) ) );
+	form_vault_mark_unsent( array(), 2 );
+	same( 'one is not sent', array( 0, 1 ), array( substr_count( listed(), '>All fine<' ), substr_count( listed(), '1 enquiry was not sent by email' ) ) );
+	press_button( array( 'do' => 'done', 'id' => 2 ) );
+	same( 'done: nothing says that every email was sent', array( 1, 1 ), array( substr_count( listed(), '>All fine<' ), substr_count( listed(), 'No enquiry is waiting for you.' ) ) );
+} );
+
+group( 'One enquiry', static function () {
+	lead( array( 'your-name' => 'Ann', 'your-message' => "a <b>\nc" ), array( 'mail' => 'failed', 'source' => 'cf7', 'form_name' => 'Contact form 1', 'page_title' => 'Contact', 'page_url' => 'https://www.example.com/contact/' ) );
+	lead( array( 'name' => 'IHTEST' ) );
+	lead( array( 'name' => 'Ben' ), array( 'mail' => 'stopped', 'source' => 'cf7' ) );
+	$html = listed( array( 'view' => 1, 'mail' => 'unsent' ) );
+	same( 'state, both steps, the text to copy', array( 1, 1, 1, 1 ), array( substr_count( $html, 'Not sent by email</b>' ), substr_count( $html, 'Copy the enquiry</button>' ), substr_count( $html, '>Done</button>' ), preg_match( '~<textarea[^>]*>[^<]*\nName: Ann\nMessage: a \nc\nForm: Contact form 1, on the page &quot;Contact&quot;</textarea>~', $html ) ) );
+	same( 'back to the same list', 1, substr_count( $html, 'class="fv-back" href="https://www.example.com/wp-admin/admin.php?page=dfv-submissions&#038;mail=unsent"' ) );
+	same( 'it is not new any more', 'read', rows()[0]['status'] );
+	same( 'a test: why, until when, and the way out', 1, preg_match( '/Form test: .*will be deleted after ' . wp_date_kl( 30 ) . '.*This is a real enquiry<\/button>/s', listed( array( 'view' => 2 ) ) ) );
+	same( 'another plugin stopped the email', 1, substr_count( listed( array( 'view' => 3 ) ), 'Another plugin of this website stopped the email' ) );
+	same( 'a person makes the test a lead', array( '&view=2', 0 ), array( press_button( array( 'id' => 2, 'do' => 'genuine' ) ), (int) rows()[1]['is_spam'] ) );
+	same( 'one that is gone', 1, substr_count( listed( array( 'view' => 99 ) ), 'This enquiry is not here any more' ) );
+} );
+
+group( 'Done, and Undo', static function () {
+	foreach ( array( 'Ann', 'Ben', 'Eve' ) as $name ) {
+		lead( array( 'name' => $name ), array( 'mail' => 'failed', 'source' => 'cf7' ) );
+	}
+	lead( array( 'name' => 'Sent' ), array( 'mail' => 'sent', 'source' => 'cf7' ) );
+	same( 'one: back to the others', '&mail=unsent', press_button( array( 'do' => 'done', 'id' => 1 ) ) );
+	$html = listed( array( 'mail' => 'unsent' ) );
+	same( 'the message with Undo, once', array( 1, 0 ), array( preg_match( '~role="status"><span>Done</span>.*name="time" value="(\d+)"~', $html, $m ), substr_count( listed(), 'role="status"' ) ) );
+	same( 'it left the list, and says why in the big one', array( array( 'Eve', 'Ben' ), 1 ), array( array_values( array_intersect( array( 'Eve', 'Ben', 'Ann' ), who_is_listed( $html ) ) ), substr_count( listed(), 'Not sent, done' ) ) );
+	press_button( array( 'do' => 'done', 'back' => 'mail=unsent&s=ben', 'count' => 1 ) );
+	same( 'a list: only what the search shows', array( 'done', 'done', 'no', 'sent' ), array_map( array( 'DFV_Marks', 'state' ), rows() ) );
+	same( 'nothing when the list changed', array( '&mail=unsent', 'no' ), array( press_button( array( 'do' => 'done', 'back' => 'mail=unsent', 'count' => 2 ) ), DFV_Marks::state( rows()[2] ) ) );
+	press_button( array( 'do' => 'undo', 'time' => $m[1] ) );
+	same( 'Undo takes back only that click', array( 'no', 'done', 'no', 'sent' ), array_map( array( 'DFV_Marks', 'state' ), rows() ) );
+	same( 'one that was sent cannot be done', array( 'sent', null ), array( press_button( array( 'do' => 'done', 'id' => 4 ) ) ? DFV_Marks::state( rows()[3] ) : '', isset( rows()[3]['fields']['_done'] ) ? 1 : null ) );
+	press_button( array( 'do' => 'open', 'id' => 2 ) );
+	same( 'open again', 'no', DFV_Marks::state( rows()[1] ) );
+	same( 'the last ones: back to all', '', press_button( array( 'do' => 'done', 'back' => 'mail=unsent', 'count' => 3 ) ) );
+	same( 'nothing is deleted', 4, count( rows() ) );
+} );
+
+group( 'Choose several', static function () {
+	foreach ( array( 'Ann', 'Ben', 'Eve' ) as $name ) {
+		lead( array( 'name' => $name ) );
+	}
+	$html = listed( array( 'pick' => 1 ) );
+	same( 'boxes, only then', array( 3, 0 ), array( substr_count( $html, 'name="ids[]"' ), substr_count( listed(), 'name="ids[]"' ) ) );
+	press_button( array( 'do' => 'spam', 'ids' => array( 1, 2 ), 'back' => 's=a' ) );
+	same( 'spam', array( 1, 1, 0 ), array_map( 'intval', array_column( rows(), 'is_spam' ) ) );
+	press_button( array( 'do' => 'read', 'ids' => array( 3 ) ) );
+	press_button( array( 'do' => 'genuine', 'ids' => array( 2 ) ) );
+	same( 'opened, not spam', array( 'read', 0 ), array( rows()[2]['status'], (int) rows()[1]['is_spam'] ) );
+	press_button( array( 'do' => 'unread', 'ids' => array( 3 ) ) );
+	press_button( array( 'do' => 'delete', 'ids' => array( 1, 3 ) ) );
+	same( 'new, deleted', array( 'Ben' ), array_map( static function ( $r ) { return $r['fields']['name']; }, rows() ) );
+	press_button( array( 'do' => 'delete' ) );
+	press_button( array( 'do' => 'nonsense', 'ids' => array( 2 ) ) );
+	same( 'nothing ticked: nothing happens', 1, count( rows() ) );
+	same( 'the way back stays on this website', 0, strpos( press_button( array( 'do' => 'read', 'ids' => array( 2 ), 'back' => 'page=x&s=https://evil.example' ) ), '&s=https%3A%2F%2Fevil.example' ) );
+} );
+
+group( 'Which field is what', static function () {
+	foreach ( array(
+		array( array( 'message' => 'Hello', 'your-name' => 'Ann Lee', 'email' => 'ann@example.com' ), 'Ann Lee', 'Hello' ),
+		array( array( 'company-name' => 'ACME', 'first-name' => 'Tan', 'last-name' => 'Wei' ), 'Tan Wei', 'ACME' ),
+		array( array( 'email' => 'a@example.com', '姓名' => '陈美玲' ), '陈美玲', 'a@example.com' ),
+		array( array( 'name' => ' ', 'empty' => '', 'phone' => '0123456789', '_mail' => 'sent' ), '0123456789', '' ),
+		array( array( 'type-of-enquiry' => 'Sales', 'enquiry' => 'How much is it?', 'name' => 'Bo' ), 'Bo', 'How much is it?' ),
+		array( array( 'colour' => 'red' ), 'red', '' ),
+		array( array(), 'No name', '' ),
+	) as $one ) {
+		$read = DFV_Fields::read( $one[0] );
+		same( "who and what: $one[1]", array( $one[1], $one[2] ), array( DFV_Fields::who( $read ), DFV_Fields::about( $read ) ) );
+	}
+	same( 'an email field with another text is not lost', array( '', array( 'email' => 'none' ) ), array( DFV_Fields::read( array( 'email' => 'none' ) )['email'], DFV_Fields::read( array( 'email' => 'none' ) )['rest'] ) );
+	same( 'labels', array( 'Name', 'Company name', '姓名', 'Number in the old plugin' ), array_map( array( 'DFV_Fields', 'label' ), array( 'your-name', 'company_name', '姓名', '_legacy_ref' ) ) );
+} );
+
+group( 'Numbers', static function () {
+	$GLOBALS['user']['caps'] = array( 'manage_options' );
+	same( 'nothing yet', 1, substr_count( shown( array( 'DFV_Admin_Analytics', 'render' ) ), 'No enquiry yet.' ) );
+	lead( array( 'name' => 'Ann' ) );
+	$old = array( 'source' => 'legacy', 'page_id' => 5, 'page_title' => 'Contact', 'submitted_at' => gmdate( 'Y-m-d H:i:s', time() - 5 * DAY_IN_SECONDS ), 'fields' => array( 'name' => 'Ben' ) );
+	DFV_Store::insert( $old );
+	DFV_Store::insert( $old );
+	DFV_Marks::fold();
+	$html = shown( array( 'DFV_Admin_Analytics', 'render' ) );
+	same( 'each enquiry once: 30 days, 7 days, new, spam, all', array( '2', '2', '2', '0', '2' ), preg_match_all( '~<span class="n">(\d+)</span>~', $html, $m ) ? $m[1] : array() );
+	same( 'one that nobody opened', array( 1, array( 'Ben' ) ), array( substr_count( $html, '1 enquiry not opened for 3 days' ), who_is_listed( $html ) ) );
+	same( 'the bars too', 1, preg_match( '~pg=5">Contact</a><span class="c">1<~', $html ) );
 } );
 
 group( 'Settings', static function () {
@@ -149,12 +320,12 @@ group( 'Settings', static function () {
 	}
 	same( 'which forms were found', true, false !== strpos( $general, 'Found: Contact Form 7.' ) );
 	$text = trim( strip_tags( $data ) );
-	same( 'how long leads are kept, and how many are older', true, false !== strpos( $text, 'Leads older than 5 years are deleted for good, some every day.Submissions here: 1. The oldest one is of 2020-01-01. Older than 5 years now: 1.' ) );
+	same( 'how long leads are kept, and how many are older', true, false !== strpos( $text, 'Enquiries older than 5 years are deleted for good, some every day.Enquiries here: 1. The oldest one is of 2020-01-01. Older than 5 years now: 1.' ) );
 	same( 'the choice is 5 years, each one with its number', 1, preg_match( '~<option value="5" selected[^>]*>5 years \(older now: 1\)</option>.*<option value="10">10 years \(older now: 0\)</option><option value="0">Keep until I delete them</option>~', $data ) );
 	$_GET = array( 'tab' => 'data' );
 	settings( array( 'keep_years' => 0 ) );
 	$text = strip_tags( shown( array( 'DFV_Settings_Page', 'render' ) ) );
-	same( 'kept until a person deletes them', array( true, false ), array( false !== strpos( $text, 'Leads are kept until a person deletes them.' ), strpos( $text, 'are deleted for good, some' ) ) );
+	same( 'kept until a person deletes them', array( true, false ), array( false !== strpos( $text, 'Enquiries are kept until a person deletes them.' ), strpos( $text, 'are deleted for good, some' ) ) );
 	same( 'no old promise', 0, preg_match( '/never deletes anything|ever auto-deleted|deleted automatically/', $general . $data . $guide ) );
 	same( 'one text domain', array( 'form-vault' ), array_keys( $GLOBALS['domains'] ) );
 	same( 'no form at all', true, false !== strpos( (string) shown_notice(), 'No supported form found' ) );
@@ -190,60 +361,23 @@ group( 'A form without a name', static function () {
 	ksort( $is );
 	same( 'the filter: each form has a name of its own', $want, $is );
 
-	$list = new DFV_List_Table();
-	$list->prepare_items();
-	$names = array();
-	foreach ( rows() as $row ) {
-		$names[] = html_entity_decode( $list->column_form( $row ) );
-	}
 	$want = array( 'Contact', 'Contact 2', 'Terms & Offers', 'About', 'About 2', 'uuid-f', 'Contact form 1', 'About (imported)', 'About (imported)', 'Contact', 'Terms & Offers', 'About', 'About' );
-	same( 'the list', $want, $names );
-	$out = fopen( 'php://memory', 'w+' );
-	DFV_Admin_List::write_csv( $out, rows() );
-	rewind( $out );
-	$cells = array_chunk( read_like_excel( substr( stream_get_contents( $out ), 3 ) ), 21 );
-	same( 'the CSV', array_merge( array( 'form_name' ), $want ), array_column( $cells, 6 ) );
+	list( $table ) = csv( rows() );
+	same( 'the CSV', array_merge( array( 'Form' ), $want ), array_column( $table, array_search( 'Form', $table[0], true ) ) );
 	$_GET = array( 'form' => 'page:9' );
 	same( 'the filter finds the imported ones of a page, and only these', array( 'legacy', 'legacy' ), array_column( DFV_Store::query( DFV_Admin_List::current_filters() ), 'source' ) );
 	$_GET = array( 'form' => 'uuid-e' );
 	same( 'and a form by its ID', 1, count( DFV_Store::query( DFV_Admin_List::current_filters() ) ) );
 	$_GET = array( 'view' => 5 );
-	same( 'one lead', 1, preg_match( '/<td>About 2 uuid-e</', shown( array( 'DFV_Admin_List', 'render' ) ) ) );
+	same( 'one lead', 1, preg_match( '~<dd>About 2, on the page &quot;About&quot;</dd>~', shown( array( 'DFV_Admin_List', 'render' ) ) ) );
 	$_GET = array();
 	$html = strstr( shown( array( 'DFV_Admin_Analytics', 'render' ) ), '>By form<' );
-	same( 'By form: the names, the most used first, with a link to the list', array( 1, 1, 1 ), array( preg_match( '/form=uuid-foot" title="About and 2 more pages".*?<span class="c">4<.*form=/', $html ), preg_match( '/form=uuid-a" title="Contact"/', $html ), preg_match( '/form=12" title="Contact form 1"/', $html ) ) );
+	same( 'By form: the names, the most used first, with a link to the list', array( 1, 1, 1 ), array( preg_match( '/form=uuid-foot">About and 2 more pages<.*?<span class="c">4<.*form=/', $html ), preg_match( '/form=uuid-a">Contact</', $html ), preg_match( '/form=12">Contact form 1</', $html ) ) );
 	same( 'no saved name was changed', $saved, array_column( rows(), 'form_name' ) );
 	$GLOBALS['wpdb']->query( 'DELETE FROM wp_dfv_submissions' );
 	$old( 'uuid-x', 5, 'Contact' );
 	$divi( 'uuid-a', 5 );
 	same( 'a saved name is never given to an older form', array( 'uuid-a' => 'Contact', 'uuid-x' => 'Contact 2' ), DFV_Store::forms() );
-} );
-
-group( 'The list is empty', static function () {
-	$list = new DFV_List_Table();
-	$_GET = array( 's' => 'nobody' );
-	same( 'really none, also with a filter', 1, preg_match( '/^No submissions yet\./', shown( array( $list, 'no_items' ) ) ) );
-	lead( array( 'name' => 'Ann' ) );
-	same( 'a search without a result, and the way back to all', 'Nothing found. <a href="https://www.example.com/wp-admin/admin.php?page=dfv-submissions">Clear the filter and show all</a>', shown( array( $list, 'no_items' ) ) );
-} );
-
-group( 'The list on a phone', static function () {
-	$list = new DFV_List_Table();
-	foreach ( array(
-		'Ann Lee'      => array( 'message' => 'Hello', 'your-name' => 'Ann Lee', 'email' => 'ann@example.com' ),
-		'Tan Wei'      => array( 'company-name' => 'ACME', 'first-name' => 'Tan', 'last-name' => 'Wei' ),
-		'陈美玲'       => array( 'email' => 'a@example.com', '姓名' => '陈美玲' ),
-		'0123456789'   => array( 'name' => ' ', 'empty' => '', 'phone' => '0123456789', '_mail' => 'sent' ),
-		'&lt;b&gt;x'   => array( 'name' => '<b>x' ),
-	) as $want => $fields ) {
-		DFV_Store::insert( array( 'source' => 'divi', 'fields' => $fields ) );
-		$r    = rows();
-		$html = $list->column_submitted( end( $r ) );
-		same( "the date and the name: $want", array( 1, $want ), array( preg_match( '/\d{4}-\d\d-\d\d \d\d:\d\d/', $html ), preg_match( '~<span class="dfv-who">(.*?)</span>~', $html, $m ) ? $m[1] : '' ) );
-	}
-	DFV_Store::insert( array( 'source' => 'divi', 'fields' => array( 'name' => str_repeat( '名', 100 ) ) ) );
-	$r = rows();
-	same( 'a long one is cut', true, false !== strpos( $list->column_submitted( end( $r ) ), str_repeat( '名', 57 ) . '...<' ) );
 } );
 
 /** The notice without any form. */

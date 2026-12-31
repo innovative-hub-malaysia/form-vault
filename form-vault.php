@@ -4,7 +4,7 @@
  * Plugin URI:        https://www.innovativehub.com.my/
  * Update URI:        https://github.com/innovative-hub-malaysia/form-vault/
  * Description:       Keeps a copy of every enquiry sent through a contact form (Divi, Contact Form 7), with its campaign, page and device, and a GA4 generate_lead event.
- * Version:           2.0.0
+ * Version:           2.1.0
  * Requires at least: 5.8
  * Requires PHP:      7.4
  * Author:            Innovative Hub
@@ -36,7 +36,7 @@ if ( defined( 'DFV_VERSION' ) ) {
 	return;
 }
 
-define( 'DFV_VERSION', '2.0.0' );
+define( 'DFV_VERSION', '2.1.0' );
 define( 'DFV_PLUGIN_FILE', __FILE__ );
 define( 'DFV_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'DFV_PLUGIN_URL', plugin_dir_url( __FILE__ ) );

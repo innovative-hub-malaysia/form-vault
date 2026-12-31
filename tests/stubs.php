@@ -169,6 +169,9 @@ function esc_html( $t ) {
 function esc_attr( $t ) {
 	return esc_html( $t );
 }
+function esc_textarea( $t ) {
+	return htmlspecialchars( (string) $t, ENT_QUOTES, 'UTF-8' );
+}
 function esc_js( $t ) {
 	return str_replace( "\n", '\\n', addslashes( esc_html( $t ) ) );
 }
@@ -386,8 +389,11 @@ function wp_nonce_field( $a = '', $n = '_wpnonce' ) {
 function wp_safe_redirect( $u ) {
 	throw new WP_Stop( 'go: ' . $u );
 }
-function add_query_arg( $a, $u ) {
-	return $u . ( strpos( $u, '?' ) ? '&' : '?' ) . http_build_query( $a );
+function add_query_arg( $a, $u ) { // The real one writes the values as they are, without encoding them.
+	foreach ( $a as $k => $v ) {
+		$u .= ( strpos( $u, '?' ) ? '&' : '?' ) . $k . '=' . $v;
+	}
+	return $u;
 }
 function submit_button( $t = '' ) {
 	echo '<button>' . esc_html( $t ) . '</button>';
@@ -402,7 +408,6 @@ function wipe( $dir ) {
 }
 is_dir( ABSPATH . 'wp-admin/includes' ) || mkdir( ABSPATH . 'wp-admin/includes', 0777, true );
 file_put_contents( ABSPATH . 'wp-admin/includes/upgrade.php', '<?php function dbDelta( $sql ) { global $wpdb; $wpdb->query( str_replace( "CREATE TABLE", "CREATE TABLE IF NOT EXISTS", $sql ) ); }' );
-file_put_contents( ABSPATH . 'wp-admin/includes/class-wp-list-table.php', '<?php class WP_List_Table { public $items; protected $_args; protected $_column_headers; public function __construct( $a ) { $this->_args = $a; } public function get_pagenum() { return 1; } public function set_pagination_args( $a ) {} public function row_actions( $a ) { return implode( " | ", $a ); } public function current_action() { return false; } public function search_box( $t, $i ) {} public function display() { $this->extra_tablenav( "top" ); foreach ( $this->items as $i ) { echo $this->column_state( $i ); } } }' );
 file_put_contents( ABSPATH . 'wp-admin/includes/class-wp-upgrader.php', '<?php class WP_Upgrader { public static function create_lock( $name, $time = null ) { if ( isset( $GLOBALS["locks"][ $name ] ) && $GLOBALS["locks"][ $name ] > time() - $time ) { return false; } $GLOBALS["locks"][ $name ] = time(); return true; } public static function release_lock( $name ) { unset( $GLOBALS["locks"][ $name ] ); return true; } }' );
 register_shutdown_function( static function () {
 	wipe( rtrim( ABSPATH, '/' ) );

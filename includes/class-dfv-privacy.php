@@ -71,7 +71,7 @@ class DFV_Privacy {
 		foreach ( $found['own'] as $row ) {
 			$data = array();
 			foreach ( $row['fields'] as $name => $value ) {
-				if ( '_mail' !== $name && '_double' !== $name ) {
+				if ( ! in_array( $name, DFV_Marks::NAMES, true ) ) {
 					$data[] = array(
 						'name'  => ltrim( (string) $name, '_' ),
 						'value' => is_array( $value ) ? implode( ', ', array_map( 'strval', $value ) ) : (string) $value,
@@ -131,7 +131,7 @@ class DFV_Privacy {
 			}
 		}
 		if ( $left ) {
-			$text[] = __( 'Form Vault could not delete some enquiries. Please delete them by hand in the list of submissions.', 'form-vault' );
+			$text[] = __( 'Form Vault could not delete some enquiries. Please delete them by hand in the list of enquiries.', 'form-vault' );
 		}
 		if ( $found['user'] ) {
 			$list = array();
@@ -140,7 +140,7 @@ class DFV_Privacy {
 			}
 			$text[] = sprintf(
 				/* translators: %s: list of submissions with number and date. */
-				__( 'Form Vault did not delete these submissions: %s. This user sent them while logged in, but the email address is in none of their fields, so they may be of other people. Please look at them in the list of submissions and delete them by hand if they are of this person.', 'form-vault' ),
+				__( 'Form Vault did not delete these enquiries: %s. This user sent them while logged in, but the email address is in none of their fields, so they may be of other people. Please look at them in the list of enquiries and delete them by hand if they are of this person.', 'form-vault' ),
 				implode( ', ', $list )
 			);
 		}

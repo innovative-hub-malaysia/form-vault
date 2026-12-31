@@ -63,7 +63,7 @@ class DFV_Formtest {
 		$until = strtotime( $row['submitted_at'] . ' UTC' ) + self::DAYS * DAY_IN_SECONDS;
 		return sprintf(
 			/* translators: 1: the word IHTEST, 2: date. */
-			__( 'Form test: sent by GuardNgin, or a field starts with the word %1$s. It is not counted as a lead and will be deleted after %2$s. Is it a real enquiry? Choose "Mark genuine", then it stays.', 'form-vault' ),
+			__( 'Form test: sent by GuardNgin, or a field starts with the word %1$s. It is not counted and will be deleted after %2$s. Is it a real enquiry? Choose "This is a real enquiry", then it stays.', 'form-vault' ),
 			self::WORD,
 			DFV_Store::local_time( gmdate( 'Y-m-d H:i:s', $until ), 'Y-m-d' )
 		);

@@ -38,7 +38,7 @@ group( 'Thirty days', static function () {
 } );
 
 group( 'Status', static function () {
-	same( 'empty', array( 'version' => '9.0.0', 'sources' => array( 'cf7' ), 'healthy' => true, 'saves_since' => 0, 'leads_30_days' => 0, 'last_lead' => 0, 'oldest_lead' => 0 ), form_vault_status() );
+	same( 'empty', array( 'version' => '9.0.0', 'sources' => array( 'cf7' ), 'healthy' => true, 'saves_since' => 0, 'leads_30_days' => 0, 'last_lead' => 0, 'oldest_lead' => 0, 'unsent' => array( 'open' => 0, 'first' => 0, 'last' => 0 ) ), form_vault_status() );
 	DFV_Install::remember_start();
 	lead( array( 'name' => 'Ann Private', 'email' => 'ann@example.com' ) );
 	lead( array( 'name' => 'Ann Private' ) );

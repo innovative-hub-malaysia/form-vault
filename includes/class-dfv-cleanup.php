@@ -190,6 +190,7 @@ class DFV_Cleanup {
 	 * Once a day.
 	 */
 	public static function run() {
+		DFV_Marks::fold(); // On a website where nobody opens wp-admin.
 		self::sync();
 		$plan = self::plan();
 		$left = self::PIECE - self::deleted_today();
@@ -296,14 +297,14 @@ class DFV_Cleanup {
 		echo '<div class="notice notice-warning"><p><strong>Form Vault:</strong> ';
 		echo esc_html(
 			sprintf(
-				/* translators: 1: time, for example 5 years, 2: date, 3: number of submissions. */
-				__( 'leads older than %1$s will be deleted, starting on %2$s. Submissions that will be too old on that day: %3$s. Until then nothing is deleted. After that each lead goes when it gets older than %1$s. You can export them, or choose another time.', 'form-vault' ),
+				/* translators: 1: time, for example 5 years, 2: date, 3: number of enquiries. */
+				__( 'enquiries older than %1$s will be deleted, starting on %2$s. Enquiries that will be too old on that day: %3$s. Until then nothing is deleted. After that each one goes when it gets older than %1$s. You can download them, or choose another time.', 'form-vault' ),
 				$choices[ $years ],
 				self::day( $start ),
 				number_format_i18n( $count )
 			)
 		);
-		echo '</p><p><a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=dfv_export_csv' ), 'dfv_list_action' ) ) . '">' . esc_html__( 'Export all submissions (CSV)', 'form-vault' ) . '</a> ';
-		echo '<a class="button" href="' . esc_url( admin_url( 'admin.php?page=dfv-settings&tab=data#dfv_keep_years' ) ) . '">' . esc_html__( 'Choose how long leads are kept', 'form-vault' ) . '</a></p></div>';
+		echo '</p><p><a class="button" href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=dfv_export_csv' ), 'dfv_list_action' ) ) . '">' . esc_html__( 'Download everything for Excel', 'form-vault' ) . '</a> ';
+		echo '<a class="button" href="' . esc_url( admin_url( 'admin.php?page=dfv-settings&tab=data#dfv_keep_years' ) ) . '">' . esc_html__( 'Choose how long enquiries are kept', 'form-vault' ) . '</a></p></div>';
 	}
 }

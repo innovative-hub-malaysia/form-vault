@@ -1,19 +1,13 @@
 <?php
 /**
- * Analytics - question-driven, actionable (redesigned 2026-07-28).
+ * "Numbers": how many enquiries come in, when, and from where. Three questions, in this order:
  *
- * Built around the four questions the site owner actually asks, in order:
+ *   1. Do we get enquiries, and more than before?   -> the tiles and the last 30 days
+ *   2. Is there one that nobody has opened?         -> "Not opened for 3 days"
+ *   3. Which pages, campaigns and forms bring them? -> the bars
  *
- *   1. "Are we getting leads, and is it trending up?"  -> KPI row w/ deltas
- *   2. "Is anything waiting on me?"                    -> Needs attention
- *   3. "Which pages / campaigns produce the leads?"    -> Where leads come from
- *   4. "When do they come / what kind?"                -> Flow + breakdowns
- *
- * Principles (same as the Quotes plugin's analytics): every number links to
- * the filtered Submissions list that proves it, deltas over raw counts,
- * one accent colour + semantic status colours, tabular numerals, inline-CSS
- * bars with direct labels, no chart libraries, all reads through the store
- * so figures always reconcile with the list.
+ * A number leads to the list that shows the same enquiries. All of them come from DFV_Store, each enquiry once, so they
+ * always fit the list. No chart library.
  *
  * @package FormVault
  */
@@ -36,13 +30,13 @@ class DFV_Admin_Analytics {
 	}
 
 	/**
-	 * Analytics submenu under Form Vault.
+	 * Menu Form Vault -> Numbers.
 	 */
 	public static function add_menu() {
 		add_submenu_page(
 			DFV_Admin_List::MENU_SLUG,
-			__( 'Analytics', 'form-vault' ),
-			__( 'Analytics', 'form-vault' ),
+			__( 'Numbers', 'form-vault' ),
+			__( 'Numbers', 'form-vault' ),
 			self::CAP,
 			self::MENU_SLUG,
 			array( __CLASS__, 'render' )
@@ -50,199 +44,130 @@ class DFV_Admin_Analytics {
 	}
 
 	/**
-	 * Render the dashboard.
+	 * The screen.
 	 */
 	public static function render() {
 		if ( ! current_user_can( self::CAP ) ) {
-			wp_die( esc_html__( 'You do not have permission to view analytics.', 'form-vault' ) );
+			wp_die( esc_html__( 'You do not have permission to view the numbers.', 'form-vault' ) );
 		}
 
-		$list_url = admin_url( 'admin.php?page=' . DFV_Admin_List::MENU_SLUG );
-		$genuine  = array( 'is_spam' => 0 );
+		$list = admin_url( 'admin.php?page=' . DFV_Admin_List::MENU_SLUG );
+		$lead = array( 'is_spam' => DFV_Store::LEAD );
+		$all  = DFV_Store::count( $lead );
+		$spam = DFV_Store::count( array( 'is_spam' => DFV_Store::SPAM ) );
 
-		echo '<div class="wrap">';
-		echo '<h1>' . esc_html__( 'Form Vault Analytics', 'form-vault' ) . '</h1>';
-		self::styles();
-		echo '<div class="dfv-wrap">';
-
-		// --- Empty state: nothing captured yet. ----------------------------.
-		$all_time = DFV_Store::count( $genuine );
-		$spam_all = DFV_Store::count( array( 'is_spam' => 1 ) );
-		if ( 0 === $all_time && 0 === $spam_all ) {
-			echo '<div class="dfv-card" style="max-width:640px;margin-top:16px"><p>' . esc_html__( 'No submissions captured yet. Once a visitor sends a form of Divi or Contact Form 7 (or the legacy import runs), this page fills in by itself.', 'form-vault' ) . '</p></div></div></div>';
+		DFV_UI::open( __( 'Numbers', 'form-vault' ), __( 'Without spam and tests', 'form-vault' ) );
+		if ( ! $all && ! $spam ) {
+			echo '<div class="fv-card fv-empty"><b>' . esc_html__( 'No enquiry yet.', 'form-vault' ) . '</b><span>' . esc_html__( 'When a visitor sends a form of Divi or Contact Form 7, the numbers appear here by themselves.', 'form-vault' ) . '</span></div>';
+			DFV_UI::close();
 			return;
 		}
 
-		// --- Gather (all through the store; small indexed queries). --------.
-		// Every day here is SITE-LOCAL (the WordPress timezone setting); the
-		// store converts the range edges and buckets the trend the same way.
-		$today  = self::local_day( 0 );
-		$d30    = self::local_day( 29 );
-		$d60    = self::local_day( 59 );
-		$d30ago = self::local_day( 30 );
-
-		$last30 = array_merge( $genuine, array( 'date_from' => $d30, 'date_to' => $today ) );
-
-		$leads30 = DFV_Store::count( $last30 );
-		$prev30  = DFV_Store::count( array_merge( $genuine, array( 'date_from' => $d60, 'date_to' => $d30ago ) ) );
-		$unread  = DFV_Store::count( array( 'status' => 'new', 'is_spam' => 0 ) );
-		$spam30  = DFV_Store::count( array( 'is_spam' => 1, 'date_from' => $d30, 'date_to' => $today ) );
-		$daily   = DFV_Store::daily_counts( $last30 );
-
-		// This week (last 7 days) vs the 7 before, from the same daily set.
-		$week = 0;
-		$prev_week = 0;
+		// Every day here is a day of the website (its time zone in WordPress). The store counts the same way.
+		$month  = array(
+			'date_from' => self::local_day( 29 ),
+			'date_to'   => self::local_day( 0 ),
+		);
+		$now    = DFV_Store::count( $lead + $month );
+		$before = DFV_Store::count( $lead + array( 'date_from' => self::local_day( 59 ), 'date_to' => self::local_day( 30 ) ) );
+		$daily  = DFV_Store::daily_counts( $lead + $month );
+		$week   = array( 0, 0 );
 		for ( $i = 0; $i < 14; $i++ ) {
-			$day   = self::local_day( $i );
-			$count = isset( $daily[ $day ] ) ? $daily[ $day ] : 0;
-			if ( $i < 7 ) {
-				$week += $count;
-			} else {
-				$prev_week += $count;
-			}
+			$day                      = self::local_day( $i );
+			$week[ $i < 7 ? 0 : 1 ] += isset( $daily[ $day ] ) ? $daily[ $day ] : 0;
 		}
+		$spam30 = DFV_Store::count( array( 'is_spam' => DFV_Store::SPAM ) + $month );
 
-		// Needs attention: unread genuine leads older than 3 days.
-		$stale_cut  = self::local_day( 3 );
-		$stale_args = array( 'status' => 'new', 'is_spam' => 0, 'date_to' => $stale_cut );
-		$stale      = DFV_Store::query( array_merge( $stale_args, array( 'orderby' => 'submitted_at', 'order' => 'ASC', 'number' => 8 ) ) );
-		$stale_n    = DFV_Store::count( $stale_args );
-
-		// Where leads come from (all time - the durable answer).
-		$top_pages = DFV_Store::group_count( 'page_id', $genuine, 8 );
-		$by_source = DFV_Store::group_count( 'utm_source', $genuine, 8 );
-		$by_camp   = DFV_Store::group_count( 'utm_campaign', $genuine, 8 );
-		$by_form   = self::rows_from( DFV_Store::form_counts( $genuine, 6 ), $list_url, 'form' );
-		$names     = DFV_Store::forms();
-		foreach ( $by_form as $i => $row ) {
-			$by_form[ $i ]['label'] = isset( $names[ $row['label'] ] ) ? (string) $names[ $row['label'] ] : $row['label'];
-		}
-		$by_device = DFV_Store::group_count( 'device', $genuine, 4 );
-
-		// =====================================================================
-		// 1. KPI row - "are we getting leads?"
-		// =====================================================================
-		$spam_rate = ( $spam30 + $leads30 ) > 0 ? round( $spam30 / ( $spam30 + $leads30 ) * 100 ) : 0;
-
-		echo '<div class="dfv-tiles">';
-		self::tile( number_format_i18n( $leads30 ), __( 'Leads - last 30 days', 'form-vault' ), self::delta_text( $leads30 - $prev30, __( 'vs previous 30', 'form-vault' ) ), $leads30 >= $prev30 );
-		self::tile( number_format_i18n( $week ), __( 'This week', 'form-vault' ), self::delta_text( $week - $prev_week, __( 'vs last week', 'form-vault' ) ), $week >= $prev_week );
-		self::tile( number_format_i18n( $unread ), __( 'Unread', 'form-vault' ), $unread > 0 ? __( 'open the list', 'form-vault' ) : __( 'all read', 'form-vault' ), 0 === $unread, $list_url . '&spam=0' );
-		self::tile( $spam_rate . '%', __( 'Spam rate - 30 days', 'form-vault' ), sprintf( /* translators: %d: spam count. */ __( '%d flagged', 'form-vault' ), $spam30 ), $spam_rate < 30, $list_url . '&spam=1' );
-		self::tile( number_format_i18n( $all_time ), __( 'Leads - all time', 'form-vault' ), '', true );
+		echo '<div class="fv-tiles">';
+		/* translators: %s: number. */
+		self::tile( $now, __( 'Last 30 days', 'form-vault' ), sprintf( __( '%s in the 30 days before', 'form-vault' ), number_format_i18n( $before ) ), $list . '&when=30' );
+		/* translators: %s: number. */
+		self::tile( $week[0], __( 'Last 7 days', 'form-vault' ), sprintf( __( '%s in the 7 days before', 'form-vault' ), number_format_i18n( $week[1] ) ) );
+		self::tile( DFV_Store::count( $lead + array( 'status' => 'new' ) ), __( 'New', 'form-vault' ), __( 'Nobody opened them yet', 'form-vault' ), $list );
+		self::tile( $spam30, __( 'Spam', 'form-vault' ), __( 'In the last 30 days', 'form-vault' ), $list . '&spam=1&when=30' );
+		self::tile( $all, __( 'All', 'form-vault' ), __( 'Since the first one', 'form-vault' ), $list );
 		echo '</div>';
 
-		// =====================================================================
-		// 2. Needs attention - "is anything waiting on me?"
-		// =====================================================================
-		if ( $stale_n > 0 ) {
-			echo '<div class="dfv-card dfv-wide dfv-attn">';
-			echo '<h2>' . esc_html( sprintf( /* translators: %d: count. */ __( 'Needs attention - %d unread leads older than 3 days', 'form-vault' ), $stale_n ) ) . '</h2>';
-			echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Submitted', 'form-vault' ) . '</th><th>' . esc_html__( 'Lead', 'form-vault' ) . '</th><th>' . esc_html__( 'Page', 'form-vault' ) . '</th></tr></thead><tbody>';
-			foreach ( $stale as $row ) {
-				$view = $list_url . '&view=' . (int) $row['id'];
-				echo '<tr>';
-				echo '<td style="white-space:nowrap"><a href="' . esc_url( $view ) . '"><strong>' . esc_html( DFV_Store::local_time( $row['submitted_at'], 'M j' ) ) . '</strong></a></td>';
-				echo '<td>' . esc_html( self::lead_snippet( $row ) ) . '</td>';
-				echo '<td>' . esc_html( '' !== $row['page_title'] ? $row['page_title'] : $row['page_url'] ) . '</td>';
-				echo '</tr>';
-			}
-			echo '</tbody></table>';
-			if ( $stale_n > count( $stale ) ) {
-				echo '<p><a href="' . esc_url( $list_url . '&spam=0' ) . '">' . esc_html__( 'See all in the Submissions list', 'form-vault' ) . '</a></p>';
-			}
-			echo '</div>';
-		} else {
-			echo '<p class="dfv-allclear"><span class="dashicons dashicons-yes-alt"></span> ' . esc_html__( 'Nothing waiting - every lead older than 3 days has been read.', 'form-vault' ) . '</p>';
-		}
+		self::not_opened( $list );
+		self::flow( $now, $daily );
 
-		// =====================================================================
-		// 3. Where leads come from - the core question.
-		// =====================================================================
-		echo '<h2 class="dfv-h">' . esc_html__( 'Where leads come from', 'form-vault' ) . ' <span class="dfv-sub">' . esc_html__( 'all time, genuine only', 'form-vault' ) . '</span></h2>';
-		echo '<div class="dfv-grid dfv-grid-3">';
-
-		// Top converting pages (page_id-grouped so each row can link).
-		echo '<div class="dfv-card">';
-		echo '<h2>' . esc_html__( 'Top converting pages', 'form-vault' ) . '</h2>';
 		$pages = array();
-		foreach ( $top_pages as $pid => $count ) {
-			$pid   = (int) $pid;
-			$label = $pid ? get_the_title( $pid ) : '';
-			if ( '' === (string) $label ) {
-				$label = $pid ? ( '#' . $pid ) : __( '(unknown page)', 'form-vault' );
-			}
+		foreach ( DFV_Store::group_count( 'page_id', $lead, 8 ) as $id => $count ) {
+			$title   = $id ? DFV_Store::name_from_page( get_the_title( $id ) ) : __( 'Not known', 'form-vault' );
 			$pages[] = array(
-				'label' => (string) $label,
+				'label' => '' !== $title ? $title : '#' . $id,
 				'count' => $count,
-				'link'  => $pid ? ( $list_url . '&pg=' . $pid ) : '',
+				'link'  => $id ? $list . '&pg=' . (int) $id : '',
 			);
 		}
-		self::bars( $pages, $all_time );
-		echo '</div>';
-
-		// Sources.
-		echo '<div class="dfv-card">';
-		echo '<h2>' . esc_html__( 'By source', 'form-vault' ) . ' <span class="dfv-sub">utm_source</span></h2>';
-		self::bars( self::rows_from( $by_source, $list_url, 'src' ), $all_time, __( 'No campaign-tagged leads yet - links with utm_source will show up here.', 'form-vault' ) );
-		echo '</div>';
-
-		// Campaigns.
-		echo '<div class="dfv-card">';
-		echo '<h2>' . esc_html__( 'By campaign', 'form-vault' ) . ' <span class="dfv-sub">utm_campaign</span></h2>';
-		self::bars( self::rows_from( $by_camp, '', '' ), $all_time, __( 'No campaign-tagged leads yet.', 'form-vault' ) );
-		echo '</div>';
-
-		echo '</div>';
-
-		// =====================================================================
-		// 4. Flow + breakdowns.
-		// =====================================================================
-		echo '<div class="dfv-card dfv-wide">';
-		echo '<h2>' . esc_html__( 'Lead flow - last 30 days', 'form-vault' ) . ' <span class="dfv-sub">' . esc_html( sprintf( /* translators: %d: leads. */ __( '%d genuine leads', 'form-vault' ), $leads30 ) ) . '</span></h2>';
-		if ( 0 === $leads30 ) {
-			// Empty-data state: a row of zero-stubs reads as a broken chart.
-			echo '<p class="dfv-sub" style="margin:18px 0 8px">' . esc_html__( 'No leads in the last 30 days. New submissions chart here day by day.', 'form-vault' ) . '</p>';
-		} else {
-			$max = max( 1, $daily ? max( $daily ) : 1 );
-			echo '<div class="dfv-trend">';
-			for ( $i = 29; $i >= 0; $i-- ) {
-				$day   = self::local_day( $i );
-				$count = isset( $daily[ $day ] ) ? $daily[ $day ] : 0;
-				$h     = max( 2, (int) round( $count / $max * 88 ) );
-				// The tooltip is CSS (data-tip + ::after), not a title attribute:
-				// a title only shows after a hover delay and reads as nothing.
-				$tip = sprintf( /* translators: 1: date, 2: lead count. */ _n( '%1$s: %2$d lead', '%1$s: %2$d leads', $count, 'form-vault' ), self::local_day( $i, 'M j' ), $count );
-				echo '<span style="height:' . (int) $h . 'px"' . ( $count > 0 ? '' : ' class="dfv-zero"' ) . ' data-tip="' . esc_attr( $tip ) . '"><i></i></span>';
-			}
-			echo '</div>';
-			echo '<div class="dfv-axis"><span>' . esc_html( self::local_day( 29, 'M j' ) ) . '</span><span>' . esc_html__( 'today', 'form-vault' ) . '</span></div>';
+		$forms = self::rows_from( DFV_Store::form_counts( $lead, 8 ), $list, 'form' );
+		$names = DFV_Store::forms();
+		foreach ( $forms as $i => $row ) {
+			$forms[ $i ]['label'] = isset( $names[ $row['label'] ] ) ? (string) $names[ $row['label'] ] : $row['label'];
 		}
+		$none = __( 'None yet. A link in an advert or email needs utm_source for this.', 'form-vault' );
+		echo '<div class="fv-two">';
+		self::bars( __( 'By page', 'form-vault' ), $pages, $all );
+		self::bars( __( 'By form', 'form-vault' ), $forms, $all );
+		self::bars( __( 'Came from', 'form-vault' ), self::rows_from( DFV_Store::group_count( 'utm_source', $lead, 8 ), $list, 'src' ), $all, $none );
+		self::bars( __( 'By campaign', 'form-vault' ), self::rows_from( DFV_Store::group_count( 'utm_campaign', $lead, 8 ) ), $all, $none );
+		self::bars( __( 'By device', 'form-vault' ), self::rows_from( DFV_Store::group_count( 'device', $lead, 4 ) ), $all );
 		echo '</div>';
+		echo '<p class="fv-note">' . esc_html__( 'Click a number to see its enquiries. The bars count all enquiries since the first one.', 'form-vault' ) . '</p>';
+		DFV_UI::close();
+	}
 
-		echo '<div class="dfv-grid dfv-grid-2">';
-		echo '<div class="dfv-card">';
-		echo '<h2>' . esc_html__( 'By form', 'form-vault' ) . '</h2>';
-		self::bars( $by_form, $all_time, __( 'No form identity on these leads yet - live captures carry it.', 'form-vault' ) );
-		echo '</div>';
-		echo '<div class="dfv-card">';
-		echo '<h2>' . esc_html__( 'By device', 'form-vault' ) . '</h2>';
-		self::bars( self::rows_from( $by_device, '', '' ), $all_time );
-		echo '</div>';
-		echo '</div>';
-
-		echo '<p class="dfv-foot">' . esc_html__( 'Genuine = not flagged as spam and not a form test. Every figure reads the same store and filters as the Submissions list, so the two always reconcile - click any number to see its rows.', 'form-vault' ) . '</p>';
+	/**
+	 * Enquiries that nobody opened for more than 3 days.
+	 *
+	 * @param string $list Address of the list.
+	 */
+	protected static function not_opened( $list ) {
+		$args  = array(
+			'status'  => 'new',
+			'is_spam' => DFV_Store::LEAD,
+			'date_to' => self::local_day( 3 ),
+		);
+		$count = DFV_Store::count( $args );
+		if ( ! $count ) {
+			return;
+		}
+		echo '<div class="fv-tools"><div class="fv-bar"><b>';
+		/* translators: %s: number of enquiries. */
+		echo esc_html( sprintf( _n( '%s enquiry not opened for 3 days', '%s enquiries not opened for 3 days', $count, 'form-vault' ), number_format_i18n( $count ) ) );
+		echo '</b>' . ( $count > 5 ? '<span class="fv-note">' . esc_html__( 'The oldest 5 are here', 'form-vault' ) . '</span>' : '' ) . '</div><div class="fv-card fv-list">';
+		foreach ( DFV_Store::query( $args + array( 'order' => 'ASC', 'number' => 5 ) ) as $row ) {
+			DFV_Admin_List::line( $row, $list . '&view=' . (int) $row['id'] );
+		}
 		echo '</div></div>';
 	}
 
-	// =====================================================================
-	// Pieces
-	// =====================================================================
+	/**
+	 * The last 30 days, one bar for each day.
+	 *
+	 * @param int   $total Enquiries in this time.
+	 * @param array $daily Day => number.
+	 */
+	protected static function flow( $total, array $daily ) {
+		echo '<div class="fv-card fv-box fv-flow"><h2>' . esc_html__( 'Day by day', 'form-vault' ) . '</h2>';
+		if ( ! $total ) {
+			echo '<p class="fv-note">' . esc_html__( 'No enquiry in the last 30 days.', 'form-vault' ) . '</p></div>';
+			return;
+		}
+		$max = max( 1, $daily ? max( $daily ) : 1 );
+		echo '<div class="fv-trend">';
+		for ( $i = 29; $i >= 0; $i-- ) {
+			$day   = self::local_day( $i );
+			$count = isset( $daily[ $day ] ) ? $daily[ $day ] : 0;
+			/* translators: 1: date, 2: number of enquiries. */
+			$tip = sprintf( _n( '%1$s: %2$d enquiry', '%1$s: %2$d enquiries', $count, 'form-vault' ), self::local_day( $i, 'j M' ), $count );
+			echo '<span style="height:' . max( 3, (int) round( $count / $max * 95 ) ) . 'px"' . ( $count ? '' : ' class="fv-zero"' ) . ' data-tip="' . esc_attr( $tip ) . '"><i></i></span>';
+		}
+		echo '</div><div class="fv-axis"><span>' . esc_html( self::local_day( 29, 'j M' ) ) . '</span><span>' . esc_html__( 'Today', 'form-vault' ) . '</span></div></div>';
+	}
 
 	/**
-	 * A calendar day N days ago in the SITE timezone (the WordPress setting),
-	 * as 'Y-m-d' by default. gmdate()/strtotime() ran on the server clock, so
-	 * "today" flipped at 08:00 Kuala Lumpur and the trend bars were a day off.
+	 * A day some days ago in the time zone of the website.
 	 *
 	 * @param int    $days_ago 0 = today.
 	 * @param string $format   PHP date format.
@@ -254,165 +179,60 @@ class DFV_Admin_Analytics {
 	}
 
 	/**
-	 * Page styles (inline, no assets to enqueue for one screen).
+	 * One tile.
+	 *
+	 * @param int    $number Number.
+	 * @param string $label  What it is.
+	 * @param string $note   Small text.
+	 * @param string $link   Address of the list with these enquiries, empty = none.
 	 */
-	protected static function styles() {
-		// One shared container width + CSS-grid rows: every row spans exactly
-		// the same left/right edges, so nothing looks ragged. Rows collapse
-		// gracefully on narrow screens via auto-fit minmax.
-		echo '<style>
-			.dfv-wrap{max-width:1160px}
-			.dfv-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin:16px 0}
-			.dfv-tile{background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:14px 18px}
-			.dfv-tile .n{font-size:28px;font-weight:600;line-height:1.2;font-variant-numeric:tabular-nums;color:#1d2327}
-			.dfv-tile a{text-decoration:none}
-			.dfv-tile a .n{color:#2271b1}
-			.dfv-tile a:hover .n{text-decoration:underline}
-			.dfv-tile .l{color:#646970;font-size:12px;text-transform:uppercase;letter-spacing:.04em;margin-top:2px}
-			.dfv-tile .d{font-size:12px;margin-top:2px}
-			.dfv-good{color:#2f7d5b}.dfv-warn{color:#b23b2e}
-			.dfv-grid{display:grid;gap:16px;margin-bottom:16px;align-items:stretch}
-			.dfv-grid-3{grid-template-columns:repeat(3,1fr)}
-			.dfv-grid-2{grid-template-columns:repeat(2,1fr)}
-			@media (max-width:1100px){.dfv-grid-3{grid-template-columns:1fr 1fr}}
-			@media (max-width:782px){.dfv-grid-3,.dfv-grid-2{grid-template-columns:1fr}}
-			.dfv-card{background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:14px 18px;min-width:0}
-			.dfv-wide{margin-bottom:16px}
-			.dfv-card h2{margin:0 0 10px;font-size:14px}
-			.dfv-h{margin:22px 0 10px;font-size:16px}
-			.dfv-sub{color:#646970;font-weight:400;font-size:12px}
-			.dfv-bar{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:12px}
-			.dfv-bar .t{flex:0 0 40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-			.dfv-bar .b{background:#2271b1;height:14px;border-radius:3px;min-width:2px}
-			.dfv-bar .c{font-variant-numeric:tabular-nums;color:#1d2327;white-space:nowrap;min-width:20px;text-align:right}
-			.dfv-bar .c,.dfv-bar .pc{flex:none}
-			.dfv-bar .pc{color:#646970;font-variant-numeric:tabular-nums;min-width:34px}
-			.dfv-trend{display:flex;align-items:flex-end;gap:2px;height:90px;margin-top:8px;border-bottom:1px solid #e0e0e0;padding-bottom:1px}
-			.dfv-trend span{flex:1;background:#2271b1;border-radius:2px 2px 0 0;min-height:2px;position:relative}
-			.dfv-trend span.dfv-zero{background:#e8e8e8}
-			.dfv-trend span i{position:absolute;left:0;right:0;top:-90px;bottom:0}
-			.dfv-trend span:hover{background:#135e96}
-			.dfv-trend span.dfv-zero:hover{background:#c3c4c7}
-			.dfv-trend span::after{content:attr(data-tip);position:absolute;left:50%;bottom:100%;transform:translate(-50%,-6px);background:#1d2327;color:#fff;font-size:11px;line-height:1;padding:5px 7px;border-radius:3px;white-space:nowrap;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .1s;z-index:5}
-			.dfv-trend span:hover::after{opacity:1;visibility:visible}
-			.dfv-trend span:nth-last-child(-n+6)::after{left:auto;right:0;transform:translate(0,-6px)}
-			.dfv-axis{display:flex;justify-content:space-between;color:#8c8f94;font-size:11px;margin-top:4px;font-variant-numeric:tabular-nums}
-			.dfv-attn{border-left:4px solid #b23b2e}
-			.dfv-allclear{color:#2f7d5b;margin:6px 0 16px}
-			.dfv-allclear .dashicons{vertical-align:middle}
-			.dfv-foot{color:#646970;font-size:12px;margin-top:14px}
-		</style>';
+	protected static function tile( $number, $label, $note, $link = '' ) {
+		echo '' !== $link ? '<a class="fv-card fv-tile" href="' . esc_url( $link ) . '">' : '<div class="fv-card fv-tile">';
+		echo '<span class="n">' . esc_html( number_format_i18n( $number ) ) . '</span><span class="l">' . esc_html( $label ) . '</span><span class="fv-note">' . esc_html( $note ) . '</span>';
+		echo '' !== $link ? '</a>' : '</div>';
 	}
 
 	/**
-	 * One KPI tile.
+	 * Rows for bars(), from a result of the store.
 	 *
-	 * @param string $number  Number text.
-	 * @param string $label   Label.
-	 * @param string $delta   Second line (delta / hint).
-	 * @param bool   $is_good Whether the delta reads positive (green) or warning (red).
-	 * @param string $link    Optional link on the number.
-	 */
-	protected static function tile( $number, $label, $delta, $is_good, $link = '' ) {
-		echo '<div class="dfv-tile">';
-		if ( $link ) {
-			echo '<a href="' . esc_url( $link ) . '"><span class="n">' . esc_html( $number ) . '</span></a>';
-		} else {
-			echo '<span class="n">' . esc_html( $number ) . '</span>';
-		}
-		echo '<div class="l">' . esc_html( $label ) . '</div>';
-		if ( '' !== $delta ) {
-			echo '<div class="d ' . ( $is_good ? 'dfv-good' : 'dfv-warn' ) . '">' . esc_html( $delta ) . '</div>';
-		}
-		echo '</div>';
-	}
-
-	/**
-	 * "+3 vs previous 30" delta line.
-	 *
-	 * @param int    $diff   Difference.
-	 * @param string $suffix Comparison label.
-	 * @return string
-	 */
-	protected static function delta_text( $diff, $suffix ) {
-		return sprintf( '%+d %s', $diff, $suffix );
-	}
-
-	/**
-	 * Map a group_count result to bar rows, optionally linking each value to
-	 * the filtered list.
-	 *
-	 * @param array  $data     value => count.
-	 * @param string $list_url Base list URL ('' = no links).
-	 * @param string $param    Filter query param for the value.
+	 * @param array  $data  Value => number.
+	 * @param string $list  Address of the list, empty = no link.
+	 * @param string $param Filter of the list for the value.
 	 * @return array[]
 	 */
-	protected static function rows_from( array $data, $list_url, $param ) {
-		unset( $data[''] ); // Rank known values; unattributed rows are not a "source".
+	protected static function rows_from( array $data, $list = '', $param = '' ) {
+		unset( $data[''] ); // "Not known" is no source.
 		$rows = array();
 		foreach ( $data as $label => $count ) {
 			$rows[] = array(
 				'label' => (string) $label,
 				'count' => (int) $count,
-				'link'  => ( $list_url && $param ) ? ( $list_url . '&' . $param . '=' . rawurlencode( (string) $label ) ) : '',
+				'link'  => '' !== $list ? $list . '&' . $param . '=' . rawurlencode( (string) $label ) : '',
 			);
 		}
 		return $rows;
 	}
 
 	/**
-	 * Ranked bars with count + share of all genuine leads.
+	 * A card with bars, the biggest first.
 	 *
-	 * @param array  $rows  [{label, count, link}].
-	 * @param int    $total Total for the share %.
-	 * @param string $empty Empty-state line.
+	 * @param string $title Title.
+	 * @param array  $rows  label, count, link.
+	 * @param int    $total All enquiries: a full bar.
+	 * @param string $empty Text when there is nothing.
 	 */
-	protected static function bars( array $rows, $total, $empty = '' ) {
-		if ( empty( $rows ) ) {
-			echo '<p class="dfv-sub">' . esc_html( '' !== $empty ? $empty : __( 'No data yet.', 'form-vault' ) ) . '</p>';
-			return;
+	protected static function bars( $title, array $rows, $total, $empty = '' ) {
+		echo '<div class="fv-card fv-box"><h2>' . esc_html( $title ) . '</h2>';
+		if ( ! $rows ) {
+			echo '<p class="fv-note">' . esc_html( '' !== $empty ? $empty : __( 'None yet.', 'form-vault' ) ) . '</p>';
 		}
-		$max = 0;
+		echo '<div>';
 		foreach ( $rows as $row ) {
-			$max = max( $max, $row['count'] );
+			$share = $total > 0 ? min( 100, (int) round( $row['count'] / $total * 100 ) ) : 0;
+			echo '<div class="fv-num">';
+			echo '' !== $row['link'] ? '<a class="t" href="' . esc_url( $row['link'] ) . '">' . esc_html( $row['label'] ) . '</a>' : '<span class="t">' . esc_html( $row['label'] ) . '</span>';
+			echo '<span class="c">' . esc_html( number_format_i18n( $row['count'] ) ) . '</span><span class="b"><i style="width:' . (int) max( 1, $share ) . '%"></i></span></div>';
 		}
-		foreach ( $rows as $row ) {
-			$w     = max( 2, (int) round( $row['count'] / max( 1, $max ) * 100 ) );
-			$share = $total > 0 ? round( $row['count'] / $total * 100 ) : 0;
-			echo '<div class="dfv-bar">';
-			if ( ! empty( $row['link'] ) ) {
-				echo '<a class="t" href="' . esc_url( $row['link'] ) . '" title="' . esc_attr( $row['label'] ) . '">' . esc_html( $row['label'] ) . '</a>';
-			} else {
-				echo '<span class="t" title="' . esc_attr( $row['label'] ) . '">' . esc_html( $row['label'] ) . '</span>';
-			}
-			echo '<span class="b" style="width:' . (int) $w . '%"></span>';
-			echo '<span class="c">' . (int) $row['count'] . '</span> <span class="pc">' . (int) $share . '%</span>';
-			echo '</div>';
-		}
-	}
-
-	/**
-	 * First one-two human field values of a row.
-	 *
-	 * @param array $row Decoded row.
-	 * @return string
-	 */
-	protected static function lead_snippet( $row ) {
-		$parts = array();
-		foreach ( (array) $row['fields'] as $key => $value ) {
-			if ( '_' === substr( (string) $key, 0, 1 ) || ! is_scalar( $value ) ) {
-				continue;
-			}
-			$text = trim( (string) $value );
-			if ( '' === $text ) {
-				continue;
-			}
-			$parts[] = $text;
-			if ( count( $parts ) >= 2 ) {
-				break;
-			}
-		}
-		$snippet = implode( ' - ', $parts );
-		return mb_strlen( $snippet, 'UTF-8' ) > 70 ? mb_substr( $snippet, 0, 67, 'UTF-8' ) . '...' : $snippet;
+		echo '</div></div>';
 	}
 }

@@ -457,31 +457,34 @@ group( 'Import: another plugin does it', static function () {
 	same( 'nothing about a person in it', array(), array_filter( $end, 'is_string' ) );
 } );
 
-group( 'Not sent by email', static function () {
-	$second = strtotime( '2024-08-04 03:00:00 UTC' );
-	$local  = get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $second ) );
-	// The old plugin saved most of them twice in the same second.
-	old_entry( 1, array( 'Name' => 'Ann', 'Email' => 'ann@example.com', 'Message' => 'Hello' ), $local );
-	old_entry( 2, array( 'Name' => 'Ann', 'Email' => 'ann@example.com', 'Message' => 'Hello', 'Phone' => '-' ), $local );
-	old_entry( 3, array( 'Name' => 'Ben', 'Email' => 'ben@example.com' ), $local ); // Somebody else in this second.
-	old_entry( 4, array( 'Name' => 'Eve', 'Email' => 'eve@example.com' ), get_date_from_gmt( gmdate( 'Y-m-d H:i:s', $second + 60 ) ) );
+group( 'The end of an import', static function () {
+	$GLOBALS['ended'] = 0;
+	add_action( 'form_vault_import_complete', static function () { $GLOBALS['ended']++; } );
+	old_entry( 1, array( 'Name' => 'Ann', 'Message' => 'Hello' ), '2024-08-04 11:00:00' );
+	old_entry( 2, array( 'Name' => 'Ann', 'Message' => 'Hello', 'Phone' => '-' ), '2024-08-04 11:00:00' );
+	old_entry( 3, array( 'Name' => 'Ben', 'Message' => 'Hello' ), '2024-08-04 11:00:01' );
+	form_vault_mark_checked( 0, time() );
 	press();
-	$all = rows();
-	same( 'two enquiries of that second, three rows', 2, form_vault_mark_unsent( array( $second, 5 ) ) );
-	same( 'the second copy knows the first one, the others stay as they are', array( array( 'failed', null ), array( 'failed', (string) $all[0]['id'] ), array( 'failed', null ), array( null, null ) ), array_map( static function ( $r ) { return array( isset( $r['fields']['_mail'] ) ? $r['fields']['_mail'] : null, isset( $r['fields']['_double'] ) ? (string) $r['fields']['_double'] : null ); }, rows() ) );
-	same( 'nothing else changed', array_map( static function ( $r ) { unset( $r['fields'] ); return $r; }, $all ), array_map( static function ( $r ) { unset( $r['fields'] ); return $r; }, rows() ) );
-	same( 'again: the same', 2, form_vault_mark_unsent( array( $second ) ) );
-	$id = lead( array( 'name' => 'Live', 'email' => 'live@example.com', 'm' => '"_mail":"failed"' ) );
-	$ok = lead( array( 'name' => 'Fine' ), array( 'mail' => 'sent' ) );
-	$t  = lead( array( 'm' => 'IHTEST' ) );
-	same( 'what a visitor writes is no mark', 2, DFV_Store::count( array( 'unsent' => true ) ) );
-	same( 'one by its number; one that was sent and a test are not touched', array( 1, 0, 0, 0 ), array( form_vault_mark_unsent( array(), $id ), form_vault_mark_unsent( array(), $ok ), form_vault_mark_unsent( array(), $t ), form_vault_mark_unsent( array(), 999 ) ) );
-	$_GET = array( 'mail' => 'unsent' );
-	same( 'the filter shows each enquiry once', array( 'Ann', 'Ben', 'Live' ), array_map( static function ( $r ) { return $r['fields']['name']; }, rows( DFV_Admin_List::current_filters() ) ) );
-	$page = shown( array( 'DFV_Admin_List', 'render' ) );
-	same( 'the list has the filter, and the CSV takes it with it', array( 1, 1 ), array( preg_match( '/<option value="unsent"[^>]*selected[^>]*>Not sent by email</', $page ), preg_match( '/dfv_export_csv[^"]*mail=unsent/', $page ) ) );
-	$_GET = array();
-	same( 'without the filter the second copy is there and says so', 1, preg_match( '/Saved twice/', shown( array( 'DFV_Admin_List', 'render' ) ) ) );
-	$_GET = array( 'view' => $all[1]['id'] );
-	same( 'also on its own page, with the number of the first', 1, preg_match( '/Saved twice.*?' . $all[0]['id'] . '</s', shown( array( 'DFV_Admin_List', 'render' ) ) ) );
+	same( 'other plugins hear about it, also after the button', 1, $GLOBALS['ended'] );
+	same( 'two copies are one enquiry, three rows', array( 2, 3 ), array( DFV_Store::count(), DFV_Store::count( array( 'copies' => true ) ) ) );
+	same( 'new old ones are not checked, whatever was known before', 2, DFV_Store::count( array( 'mail' => 'ask' ) ) );
+	form_vault_mark_checked( 0, time() );
+	form_vault_import_step();
+	same( 'again, nothing new: what is checked stays', array( 2, 0 ), array( $GLOBALS['ended'], DFV_Store::count( array( 'mail' => 'ask' ) ) ) );
+	old_entry( 4, array( 'Name' => 'Ben', 'Message' => 'Hello' ), '2024-08-04 11:00:02' );
+	form_vault_import_step();
+	same( 'a late second copy is found too', array( 2, 4, 3 ), array( DFV_Store::count(), DFV_Store::count( array( 'copies' => true ) ), $GLOBALS['ended'] ) );
+	same( 'the status of the import counts rows', 4, form_vault_import_status()['moved'] );
+	DFV_Store::delete( rows()[0]['id'] );
+	form_vault_import_step();
+	same( 'both copies are deleted together and stay away', array( 1, 2 ), array( DFV_Store::count(), DFV_Store::count( array( 'copies' => true ) ) ) );
+	old_entry( 5, array( 'Name' => 'Eve', 'Message' => '' ), '2024-08-05 11:00:00' );
+	$GLOBALS['wpdb']->fail = array( 'INSERT' => 0 );
+	try {
+		form_vault_import_step();
+	} catch ( Exception $e ) {
+		same( 'the server stops', 'killed', $e->getMessage() );
+	}
+	$GLOBALS['wpdb']->fail = array();
+	same( 'nobody is told that it is complete', 4, $GLOBALS['ended'] );
 } );

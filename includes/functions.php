@@ -1,10 +1,12 @@
 <?php
 /**
- * Public functions for other plugins, for example GuardNgin. They only read, except form_vault_import_step() and
- * form_vault_mark_unsent().
+ * Public functions for other plugins, for example GuardNgin. They only read, except form_vault_import_step() and the
+ * three form_vault_mark_*().
  *
  * Use them with function_exists(), and not before the hook `init`. Not in the main file: PHP declares a function there
  * even when the file stops at its first lines, and then a second copy of this plugin would be a fatal error.
+ *
+ * And there is the action form_vault_import_complete: every enquiry of the old plugin is here now.
  *
  * @package FormVault
  */
@@ -24,6 +26,9 @@ defined( 'ABSPATH' ) || exit;
  *     @type int      $leads_30_days Leads in the last 30 days.
  *     @type int      $last_lead     Time of the last lead.
  *     @type int      $oldest_lead   Time of the oldest lead.
+ *     @type int[]    $unsent        Leads whose email was not sent, or maybe not, and nobody said "done" in Form Vault:
+ *                                   open = how many, first and last = when the first and the last one came. Each enquiry
+ *                                   once, also when the old plugin saved it twice.
  * }
  */
 function form_vault_status() {
@@ -35,6 +40,11 @@ function form_vault_status() {
 		'leads_30_days' => 0,
 		'last_lead'     => 0,
 		'oldest_lead'   => 0,
+		'unsent'        => array(
+			'open'  => 0,
+			'first' => 0,
+			'last'  => 0,
+		),
 	);
 	if ( ! class_exists( 'DFV_Store', false ) || ! class_exists( 'DFV_Plugin', false ) ) {
 		return $status;
@@ -45,6 +55,7 @@ function form_vault_status() {
 	if ( $numbers ) {
 		$status['healthy'] = ! get_option( DFV_Install::ERROR_OPTION );
 		$status            = array_merge( $status, $numbers );
+		$status['unsent']  = DFV_Store::span( array( 'mail' => 'open', 'is_spam' => DFV_Store::LEAD ) );
 	}
 	return $status;
 }
@@ -114,25 +125,42 @@ function form_vault_import_step() {
 }
 
 /**
- * Mark leads whose email did not go out. The list has a filter "Not sent by email" for them, and the CSV too.
+ * Mark leads whose email did not go out. They are under "Needs you now" in Form Vault until a person says "done".
  *
- * Leads of Contact Form 7 have this mark from the start. A lead that is known as sent, spam and tests stay as they are.
- * It does not ask who calls.
+ * What Contact Form 7 says about its own leads, spam and tests stay as they are. A lead that a person marked as done is
+ * not opened again. It does not ask who calls.
  *
  * @param int[] $times Unix times: every lead that was saved in one of these seconds.
- * @param int   $id    Or the number of one lead, from the action dfv_submission_captured.
- * @return int How many enquiries have the mark now. Two copies of the old plugin count once.
+ * @param int   $id    And the lead with this number, from the action dfv_submission_captured.
+ * @return int How many of these enquiries are known as not sent now, also the ones that are done. Two copies of the old
+ *             plugin count once.
  */
 function form_vault_mark_unsent( array $times, $id = 0 ) {
-	if ( ! class_exists( 'DFV_Store', false ) || ! DFV_Install::table_exists() ) {
-		return 0;
-	}
-	require_once DFV_PLUGIN_DIR . 'includes/class-dfv-import.php';
-	require_once DFV_PLUGIN_DIR . 'includes/class-dfv-unsent.php';
-	$row = $id ? DFV_Store::get( $id ) : null;
-	if ( $row && DFV_Store::LEAD === (int) $row['is_spam'] && ( ! isset( $row['fields']['_mail'] ) || 'failed' === $row['fields']['_mail'] ) ) {
-		DFV_Unsent::one( $row );
-		return 1;
-	}
-	return DFV_Unsent::mark( $times );
+	return class_exists( 'DFV_Marks', false ) && DFV_Install::table_exists() ? DFV_Marks::mark( 'failed', $times, (int) $id ) : 0;
+}
+
+/**
+ * Mark leads whose email went out. The same as form_vault_mark_unsent(), but a lead that is known as not sent stays so.
+ *
+ * @param int[] $times Unix times: every lead that was saved in one of these seconds.
+ * @param int   $id    And the lead with this number.
+ * @return int How many of these enquiries are known as sent now.
+ */
+function form_vault_mark_sent( array $times, $id = 0 ) {
+	return class_exists( 'DFV_Marks', false ) && DFV_Install::table_exists() ? DFV_Marks::mark( 'sent', $times, (int) $id ) : 0;
+}
+
+/**
+ * Every email that failed in this time was given to form_vault_mark_unsent(). A lead of this time without a mark is shown
+ * as "No failure found" and not as "Not checked yet". It does not say that its email was sent.
+ *
+ * Call it as often as needed, the periods are put together. They are forgotten when new enquiries of the old plugin come
+ * in, because nobody compared these: after the action form_vault_import_complete give the whole time again.
+ *
+ * @param int $from Unix time.
+ * @param int $to   Unix time. A later time than now counts as now.
+ * @return bool Was it saved?
+ */
+function form_vault_mark_checked( $from, $to ) {
+	return class_exists( 'DFV_Marks', false ) && DFV_Marks::checked( $from, $to );
 }

@@ -55,9 +55,9 @@ matrix. On a new client site: staging / behind a fresh backup - never live.
 ## 2b. Contact Form 7
 
 - [ ] Submit: one row with source `cf7`, all fields, page, UTMs. Detail says the email was sent.
-- [ ] Break the email: one row, marked "Email not sent".
+- [ ] Break the email: one row, "Not sent", and the card at the top says "Needs you now".
 - [ ] Spam and mistakes in the form: NO row. File field: only the name of the file. Quiz answer: not there.
-- [ ] `IHTEST` in a field: row marked "Test", not in Analytics, no GA4 event.
+- [ ] `IHTEST` in a field: row under "Tests", not in Numbers, no GA4 event.
 - [ ] GA4 with the switch on: ONE `generate_lead` after the thank-you message, also with a page cache, also after a reload.
 - [ ] A site that counts these forms with GTM itself: switch off, no second event.
 
@@ -79,7 +79,7 @@ Again for 2.0.0, with version 1.9.1 of the old plugin (its enquiries are the pos
 - [ ] Updated from version 1 with an import: the text above the button promises that deleted leads stay away, or warns
       that they can come back when that import left something out.
 - [ ] The offer says what to do first when somebody asked to be erased.
-- [ ] With enquiries older than "Keep leads for": the notice names their number and a date in 30 days.
+- [ ] With enquiries older than "Keep enquiries for": the notice names their number and a date in 30 days.
 
 ## 4. Attribution
 
@@ -100,16 +100,22 @@ Again for 2.0.0, with version 1.9.1 of the old plugin (its enquiries are the pos
 ## 6. Backend list + CSV
 
 - [ ] A Divi form is called after its page, a second one on the same page "... 2": list, filter, CSV, "By form".
-- [ ] On a phone each row shows the date and the name before it is opened.
-- [ ] Filters (form / source / spam / date range) + search each narrow correctly; combined filters AND.
-- [ ] Detail view shows all fields + full attribution; viewing a New row marks it Read.
-- [ ] Bulk mark spam / genuine / delete work. Menu badge = count of New genuine rows.
-- [ ] CSV export respects the active filter; opens clean in Excel/Sheets (UTF-8).
+- [ ] On a phone each row shows the date, the name and "Sent" / "Not sent" before it is opened. No screen scrolls to the side.
+- [ ] Kinds, form, time and search together narrow correctly. "Choose dates" shows two dates, "Search" starts it.
+- [ ] One enquiry shows all fields, and under "Details" where the visitor came from. Opening it removes "New".
+- [ ] "Copy the enquiry" copies the text, also when it is pasted into WhatsApp. Without https the text is shown to copy by hand.
+- [ ] "Done": it leaves "Needs you now". "Undo" brings it back. "Mark these N as done" asks first and takes only what the
+      search shows.
+- [ ] "Choose several": spam, not spam, opened, new, delete (asks first). Number in the menu = New ones without spam and tests.
+- [ ] "Download this list for Excel" has exactly the list; opens clean in Excel (names in Chinese, no formula).
+- [ ] After an import from the old plugin: an enquiry that was there twice is one line, the detail says "saved twice", and
+      the number of rows in the table did not change. Delete one: both rows are gone.
+- [ ] With GuardNgin: nothing says "All fine" as long as "Not checked yet" is not 0, except the words "Nothing to do now".
 
-## 7. Analytics
+## 7. Numbers
 
-- [ ] Tiles + cards reconcile with the list-table counts for the same filters.
-- [ ] 30-day trend bars match per-day counts; genuine vs spam split correct.
+- [ ] The tiles and bars are the same as the numbers in the list for the same filter, each enquiry once.
+- [ ] The bars of the last 30 days match the days. A click on a page, form or source opens the list with it.
 
 ## 8. GA4
 
@@ -125,7 +131,7 @@ Again for 2.0.0, with version 1.9.1 of the old plugin (its enquiries are the pos
 - [ ] Delete by id / date range / email each delete exactly the matching rows, after the confirm.
 - [ ] "Import from the old plugin" is there as long as the old plugin has enquiries.
 - [ ] `wp cron event list | grep dfv` shows one daily `dfv_cleanup`.
-- [ ] New site: "Keep leads for" says 5 years. Each choice shows how many leads are older now.
+- [ ] New site: "Keep enquiries for" says 5 years. Each choice shows how many are older now.
 - [ ] Site updated from 1.x with leads older than 5 years: notice on the dashboard with number, date, export and
       setting; `wp cron event run dfv_cleanup` deletes no lead in the first 30 days.
 - [ ] "Keep until I delete them": the notice is gone and nothing is deleted.

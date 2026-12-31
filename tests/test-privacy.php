@@ -71,7 +71,7 @@ group( 'New website', static function () {
 	do_action( 'dfv_cleanup' );
 	same( 'a day without a deletion writes no line', 1, count( DFV_Cleanup::log() ) );
 	$_GET = array( 'tab' => 'data' );
-	same( 'the line is on the settings page', true, false !== strpos( shown( array( 'DFV_Settings_Page', 'render' ) ), gmdate( 'Y-m-d', time() + 8 * HOUR_IN_SECONDS ) . ': leads 1, form tests 0' ) );
+	same( 'the line is on the settings page', true, false !== strpos( shown( array( 'DFV_Settings_Page', 'render' ) ), gmdate( 'Y-m-d', time() + 8 * HOUR_IN_SECONDS ) . ': enquiries 1, form tests 0' ) );
 } );
 
 group( 'Website from 1.x', static function () {
@@ -125,7 +125,7 @@ group( 'The own time of a website', static function () {
 		do_action( 'dfv_cleanup' );
 		same( "$own stays, and also waits", array( $own, 2 ), array( DFV_Cleanup::years(), count( left() ) ) );
 		$GLOBALS['user']['caps'] = array( 'manage_options' );
-		same( "$own: notice", $own ? 1 : 0, substr_count( shown( 'do_action', 'admin_notices' ), 'leads older than 2 years' ) );
+		same( "$own: notice", $own ? 1 : 0, substr_count( shown( 'do_action', 'admin_notices' ), 'enquiries older than 2 years' ) );
 		days_later( 31 );
 		do_action( 'dfv_cleanup' );
 		same( "$own: after the wait", $own ? array( '1 year' ) : array( '3 years', '1 year' ), left() );

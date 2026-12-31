@@ -42,6 +42,8 @@ delete_option( 'dfv_db_version' );
 delete_option( 'dfv_install_error' );
 delete_option( 'dfv_import_state' );
 delete_option( 'dfv_import_copied' );
+delete_option( 'dfv_checked' );
+delete_option( 'dfv_folded' );
 delete_option( 'dfv_onboarding_pending' );
 delete_option( 'dfv_saving_since' );
 delete_option( 'dfv_delete_plan' );

@@ -29,6 +29,8 @@ group( 'Divi gives its texts with the backslashes of WordPress', static function
 group( 'Names of fields', static function () {
 	lead( array( '姓名' => '张三', 'Tel.1' => '1', 'tel1' => '2', '???' => 'x', 'Größe' => 'L', 0 => 'zero' ) );
 	same( 'no field is lost', array( '姓名' => '张三', 'tel1' => '1', 'tel1_2' => '2', 'field' => 'x', 'größe' => 'L', 0 => 'zero' ), rows()[0]['fields'] );
+	lead( array( '_mail' => 'sent', '!_double' => '1', '__done' => '5', '_' => 'y', 'mail' => 'z' ) );
+	same( 'a visitor cannot write a note of Form Vault, and no text is lost', array( 'mail' => 'sent', 'double' => '1', 'done' => '5', 'field' => 'y', 'mail_2' => 'z' ), rows()[1]['fields'] );
 	same( 'found by a Chinese name', 1, DFV_Store::count( array( 'search' => '张三' ) ) );
 	same( 'not found by another one', 0, DFV_Store::count( array( 'search' => '王芳' ) ) );
 } );
@@ -43,7 +45,7 @@ group( 'Labels of a Divi form', static function () {
 		'e' => array( 'label' => '？', 'value' => '3' ),
 	), false, array() );
 	same( 'a Chinese label stays, an English one is as before', array( '姓名' => '张三', '电话-phone-no' => '1', '姓名_c' => 'again', 'your-e-mail-tel-no' => '2', 'e' => '3' ), rows()[0]['fields'] );
-	same( 'the phone list knows the name', true, false !== strpos( ( new DFV_List_Table() )->column_submitted( rows()[0] ), '>张三 again<' ) );
+	same( 'the list knows the name', '张三', DFV_Fields::who( DFV_Fields::read( rows()[0]['fields'] ) ) );
 } );
 
 group( 'Texts that WordPress would refuse', static function () {

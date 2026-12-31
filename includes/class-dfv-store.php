@@ -183,6 +183,7 @@ class DFV_Store {
 	 *     @type string $source       Adapter key.
 	 *     @type string $form_id      Form id.
 	 *     @type string $form         Form as in forms(): its id, or "page:" and the page of imported leads.
+	 *     @type int    $id           Row id.
 	 *     @type int    $page_id      Page id.
 	 *     @type int    $is_spam      0 lead, 1 spam, 2 form test.
 	 *     @type string $status       new|read|archived.
@@ -191,6 +192,11 @@ class DFV_Store {
 	 *     @type string $date_from    Y-m-d (inclusive, SITE-LOCAL calendar day; build_where converts to GMT).
 	 *     @type string $date_to      Y-m-d (inclusive, SITE-LOCAL calendar day; build_where converts to GMT).
 	 *     @type string $search       LIKE match against fields / page_url / page_title.
+	 *     @type string $mail         open = the email did not go out, or maybe not, and nobody took care of it; maybe = only
+	 *                                those that are not certain; sent; ask = not checked yet.
+	 *     @type mixed  $done         true = not sent, and somebody takes care of it; a number = marked so at this Unix time.
+	 *     @type int[]  $seconds      Only those that were saved in one of these seconds (Unix times).
+	 *     @type bool   $copies       Also the second copies of the old plugin, see DFV_Marks. Without it each enquiry comes once.
 	 *     @type string $orderby      Column to order by (whitelisted).
 	 *     @type string $order        ASC|DESC.
 	 *     @type int    $number       Rows per page (0 = no limit).
@@ -285,16 +291,116 @@ class DFV_Store {
 	}
 
 	/**
-	 * Delete a single submission by id. (PDPA delete tools build on this.)
+	 * Delete a single submission by id, with its second copies: the list shows them as one. (PDPA delete tools build on this.)
 	 *
 	 * @param int $id Row id.
 	 * @return bool
 	 */
 	public static function delete( $id ) {
 		global $wpdb;
-		self::before_delete( 'AND id = ' . (int) $id );
-		$ok = $wpdb->delete( DFV_Install::table_name(), array( 'id' => (int) $id ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		return ( false !== $ok );
+		$ids   = implode( ',', array_merge( array( (int) $id ), self::copies( $id ) ) );
+		$table = DFV_Install::table_name();
+		self::before_delete( "AND id IN ({$ids})" );
+		return false !== $wpdb->query( "DELETE FROM {$table} WHERE id IN ({$ids})" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integers only.
+	}
+
+	/**
+	 * The second copies of one enquiry, see DFV_Marks::fold().
+	 *
+	 * @param int $id Row id.
+	 * @return int[]
+	 */
+	public static function copies( $id ) {
+		global $wpdb;
+		$table = DFV_Install::table_name();
+		$mark  = $wpdb->esc_like( '"_double":' . (int) $id );
+		return array_map( 'intval', (array) $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$table} WHERE source = 'legacy' AND ( fields LIKE %s OR fields LIKE %s ) ORDER BY id ASC", '%' . $mark . ',%', '%' . $mark . '}%' ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+	}
+
+	/**
+	 * Delete second copies whose first one is gone. Nobody would ever see them again, so nobody could delete them.
+	 */
+	protected static function delete_orphans() {
+		global $wpdb;
+		$table = DFV_Install::table_name();
+		$of    = array();
+		$last  = 0;
+		do {
+			$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, fields FROM {$table} WHERE source = 'legacy' AND id > %d AND fields LIKE %s ORDER BY id ASC LIMIT 1000", $last, self::like( '"_double":' ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+			foreach ( $rows as $row ) {
+				$last        = (int) $row['id'];
+				$fields      = json_decode( (string) $row['fields'], true );
+				$of[ $last ] = isset( $fields['_double'] ) ? (int) $fields['_double'] : 0;
+			}
+		} while ( count( $rows ) === 1000 );
+		foreach ( array_chunk( $of, 500, true ) as $some ) {
+			$first = implode( ',', array_unique( $some ) );
+			$there = $wpdb->get_col( "SELECT id FROM {$table} WHERE id IN ({$first})" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integers only.
+			if ( $wpdb->last_error ) {
+				return; // Not known is not gone.
+			}
+			$ids = implode( ',', array_keys( array_diff( $some, array_map( 'intval', (array) $there ) ) ) );
+			if ( '' !== $ids ) {
+				self::before_delete( "AND id IN ({$ids})" );
+				$wpdb->query( "DELETE FROM {$table} WHERE id IN ({$ids})" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integers only.
+			}
+		}
+	}
+
+	/**
+	 * A pattern for LIKE that finds a mark in the JSON of the fields. A quote that a visitor writes has a backslash there,
+	 * so a mark is never the text of a visitor. esc_like(), because "_" stands for any character: "_mail" would find "email".
+	 *
+	 * @param string $mark Mark.
+	 * @return string
+	 */
+	protected static function like( $mark ) {
+		global $wpdb;
+		return '%' . $wpdb->esc_like( $mark ) . '%';
+	}
+
+	/**
+	 * SQL: each enquiry once, without the second copies of the old plugin.
+	 *
+	 * @return string
+	 */
+	protected static function once() {
+		global $wpdb;
+		return $wpdb->prepare( '( fields IS NULL OR fields NOT LIKE %s )', self::like( '"_double":' ) );
+	}
+
+	/**
+	 * The enquiries that came from the old plugin, by time.
+	 *
+	 * @param string $time  Only behind this GMT date ...
+	 * @param int    $id    ... and this row id.
+	 * @param int    $limit Rows at most.
+	 * @return array[]|null Null when the database did not answer.
+	 */
+	public static function legacy_after( $time, $id, $limit ) {
+		global $wpdb;
+		$table = DFV_Install::table_name();
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT id, source, is_spam, submitted_at, fields FROM {$table} WHERE source = 'legacy' AND ( submitted_at > %s OR ( submitted_at = %s AND id > %d ) ) ORDER BY submitted_at ASC, id ASC LIMIT %d", $time, $time, $id, $limit ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		return $wpdb->last_error ? null : array_map( array( __CLASS__, 'decode_row' ), (array) $rows );
+	}
+
+	/**
+	 * How many match, and the time of the first and the last one, for form_vault_status().
+	 *
+	 * @param array $args Filters (see query()).
+	 * @return int[] open = how many, first, last. Unix times, 0 = none.
+	 */
+	public static function span( array $args ) {
+		global $wpdb;
+		$table = DFV_Install::table_name();
+		list( $where_sql, $where_args ) = self::build_where( $args );
+		$sql = "SELECT COUNT(*) AS c, MIN(submitted_at) AS a, MAX(submitted_at) AS z FROM {$table} {$where_sql}";
+		$row = $wpdb->get_row( $where_args ? $wpdb->prepare( $sql, $where_args ) : $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+		return array(
+			'open'  => isset( $row['c'] ) ? (int) $row['c'] : 0,
+			'first' => self::unix( isset( $row['a'] ) ? $row['a'] : '' ),
+			'last'  => self::unix( isset( $row['z'] ) ? $row['z'] : '' ),
+		);
 	}
 
 	/**
@@ -320,7 +426,9 @@ class DFV_Store {
 			return 0;
 		}
 		self::before_delete( "AND id IN ({$ids})" );
-		return (int) $wpdb->query( "DELETE FROM {$table} WHERE id IN ({$ids})" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integers only.
+		$gone = (int) $wpdb->query( "DELETE FROM {$table} WHERE id IN ({$ids})" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integers only.
+		self::delete_orphans();
+		return $gone;
 	}
 
 	/**
@@ -332,7 +440,8 @@ class DFV_Store {
 	public static function count_older( $before ) {
 		global $wpdb;
 		$table = DFV_Install::table_name();
-		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE is_spam <> %d AND submitted_at < %s AND submitted_at >= %s", self::TEST, $before, self::FIRST_DATE ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$once  = self::once();
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE is_spam <> %d AND submitted_at < %s AND submitted_at >= %s", self::TEST, $before, self::FIRST_DATE ) . " AND {$once}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 	}
 
 	/**
@@ -343,7 +452,8 @@ class DFV_Store {
 	public static function age() {
 		global $wpdb;
 		$table = DFV_Install::table_name();
-		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT COUNT(*) AS c, MIN(submitted_at) AS o FROM {$table} WHERE is_spam <> %d", self::TEST ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$once  = self::once();
+		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT COUNT(*) AS c, MIN(submitted_at) AS o FROM {$table} WHERE is_spam <> %d", self::TEST ) . " AND {$once}", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 		return array(
 			'count'  => isset( $row['c'] ) ? (int) $row['c'] : 0,
 			'oldest' => isset( $row['o'] ) ? (string) $row['o'] : '',
@@ -359,7 +469,7 @@ class DFV_Store {
 		global $wpdb;
 		$table = DFV_Install::table_name();
 		$sql   = $wpdb->prepare( "SELECT MIN(submitted_at) AS oldest, MAX(submitted_at) AS last, SUM(CASE WHEN submitted_at >= %s THEN 1 ELSE 0 END) AS month FROM {$table} WHERE is_spam = %d", gmdate( 'Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS ), self::LEAD ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$row   = $wpdb->get_row( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+		$row   = $wpdb->get_row( $sql . ' AND ' . self::once(), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
 		if ( ! is_array( $row ) ) {
 			return null;
 		}
@@ -713,17 +823,22 @@ class DFV_Store {
 			}
 		}
 
-		list( $where_sql, $where_args ) = self::build_where( $args );
+		list( $where_sql, $where_args ) = self::build_where( array( 'copies' => true ) + $args );
 		if ( '' === $where_sql ) {
 			return 0; // No filters => refuse.
 		}
+		$count = self::count( $args ); // What the person sees: each enquiry once.
 
 		if ( ! empty( $where_args ) ) {
 			$where_sql = $wpdb->prepare( $where_sql, $where_args ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		}
 		self::before_delete( "AND id IN ( SELECT id FROM {$table} {$where_sql} )" );
 		$deleted = $wpdb->query( "DELETE FROM {$table} {$where_sql}" ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
-		return ( false === $deleted ) ? 0 : (int) $deleted;
+		if ( false === $deleted ) {
+			return 0;
+		}
+		self::delete_orphans();
+		return $count;
 	}
 
 	/**
@@ -816,6 +931,7 @@ class DFV_Store {
 		$eq = array(
 			'source'       => '%s',
 			'form_id'      => '%s',
+			'id'           => '%d',
 			'page_id'      => '%d',
 			'is_spam'      => '%d',
 			'status'       => '%s',
@@ -855,10 +971,35 @@ class DFV_Store {
 			}
 		}
 
-		if ( ! empty( $args['unsent'] ) ) {
-			// Marks in the JSON of the fields. A quote that a visitor writes has a backslash there, so this is no text of a visitor.
-			$clauses[] = '(fields LIKE %s OR fields LIKE %s OR fields LIKE %s) AND fields NOT LIKE %s';
-			array_push( $values, '%"_mail":"failed"%', '%"_mail":"unknown"%', '%"_mail":"stopped"%', '%"_double":%' );
+		if ( isset( $args['mail'] ) && in_array( $args['mail'], array( 'open', 'maybe' ), true ) ) {
+			$likes = array();
+			foreach ( 'open' === $args['mail'] ? DFV_Marks::NOT_SENT : array( 'unknown' ) as $state ) {
+				$likes[]  = 'fields LIKE %s';
+				$values[] = self::like( '"_mail":"' . $state . '"' );
+			}
+			$clauses[] = '( ' . implode( ' OR ', $likes ) . ' ) AND fields NOT LIKE %s';
+			$values[]  = self::like( '"_done":' );
+		} elseif ( isset( $args['mail'] ) && 'sent' === $args['mail'] ) {
+			$clauses[] = 'fields LIKE %s';
+			$values[]  = self::like( '"_mail":"sent"' );
+		} elseif ( isset( $args['mail'] ) && 'ask' === $args['mail'] ) {
+			$clauses[] = '( fields IS NULL OR fields NOT LIKE %s )';
+			$values[]  = self::like( '"_mail":' );
+			foreach ( DFV_Marks::periods() as $period ) {
+				$clauses[] = '( submitted_at < %s OR submitted_at > %s )';
+				$values[]  = gmdate( 'Y-m-d H:i:s', $period[0] );
+				$values[]  = gmdate( 'Y-m-d H:i:s', $period[1] );
+			}
+		}
+
+		if ( ! empty( $args['done'] ) ) {
+			$clauses[] = 'fields LIKE %s';
+			$values[]  = self::like( '"_done":' . ( is_int( $args['done'] ) ? $args['done'] : '' ) );
+		}
+
+		if ( empty( $args['copies'] ) ) {
+			$clauses[] = '( fields IS NULL OR fields NOT LIKE %s )';
+			$values[]  = self::like( '"_double":' );
 		}
 
 		if ( ! empty( $args['search'] ) ) {

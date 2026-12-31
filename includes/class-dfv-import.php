@@ -255,6 +255,17 @@ class DFV_Import {
 		} finally {
 			WP_Upgrader::release_lock( 'dfv_import' );
 		}
+		if ( ! $state['running'] ) {
+			DFV_Marks::fold();
+			if ( self::complete( $state ) ) {
+				/**
+				 * Every enquiry of the old plugin is in Form Vault now. Fires each time the import comes to the end, also when
+				 * nothing was new. When something was new, no old enquiry is known as checked any more, see
+				 * form_vault_mark_checked().
+				 */
+				do_action( 'form_vault_import_complete' );
+			}
+		}
 		return array( 'error' => '' ) + $state;
 	}
 
@@ -407,7 +418,10 @@ class DFV_Import {
 				continue;
 			}
 
-			$fields                = $legacy['fields'];
+			$fields = array();
+			foreach ( $legacy['fields'] as $key => $value ) {
+				$fields[ '_' === substr( (string) $key, 0, 1 ) ? DFV_Capture::field_key( $key, $fields + $legacy['fields'] ) : $key ] = $value; // Never one of our own notes, see there.
+			}
 			$fields['_legacy_ref'] = $ref;
 
 			$id = DFV_Store::insert(
@@ -445,6 +459,7 @@ class DFV_Import {
 
 		ksort( $copied[ $name ] );
 		if ( $new ) {
+			DFV_Marks::imported( min( array_column( $rows, 'submitted_at' ) ) );
 			DFV_Cleanup::wait(); // Some may be older than the time that leads are kept. Show the notice now, not after the next clean-up.
 		}
 		update_option( self::COPIED_OPTION, $copied, false );
@@ -538,7 +553,8 @@ class DFV_Import {
 	}
 
 	/**
-	 * Are these two copies of one enquiry? Every text of one is in the other.
+	 * Are these two copies of one enquiry? They have the same texts. When in doubt they are two: showing one twice is
+	 * better than hiding somebody.
 	 *
 	 * @param array $a Fields.
 	 * @param array $b Fields.
@@ -547,7 +563,7 @@ class DFV_Import {
 	public static function same_texts( array $a, array $b ) {
 		$a = self::texts( $a );
 		$b = self::texts( $b );
-		return $a && $b && ( ! array_diff( $a, $b ) || ! array_diff( $b, $a ) );
+		return $a && ! array_diff( $a, $b ) && ! array_diff( $b, $a );
 	}
 
 	/**

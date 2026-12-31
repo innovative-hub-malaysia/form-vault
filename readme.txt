@@ -4,7 +4,7 @@ Tags: contact form, leads, contact form 7, divi, ga4
 Requires at least: 5.8
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.0.0
+Stable tag: 2.1.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -16,8 +16,8 @@ The contact forms of Divi and Contact Form 7 send an email and store nothing.
 When that email is lost, the enquiry is lost. Form Vault keeps a copy of every
 submission in a database table of its own as an attributed lead (UTM source / medium / campaign,
 landing page, referrer, submit page, and device), gives sales a backend to
-read and export the leads, shows a lightweight analytics view of which pages
-and campaigns produce leads, and forwards each lead to GA4 as a generate_lead
+read and export the leads, says which of them were not sent by email, shows
+which pages and campaigns produce leads, and forwards each lead to GA4 as a generate_lead
 event.
 
 Ground rules:
@@ -40,6 +40,23 @@ Works on any site with Divi or Contact Form 7. If the site previously used the "
 plugin, its enquiries can be copied into Form Vault with one button.
 
 == Changelog ==
+
+= 2.1.0 =
+* New design, the same as GuardNgin. The menu is now Enquiries, Numbers and
+  Settings.
+* New: "Needs you now" shows the enquiries that were not sent by email. Copy one
+  for the person who answers, then press "Done". "Undo" takes it back. The list
+  can show only these, and the file for Excel has the same.
+* New: together with GuardNgin this also works for forms of Divi and for old
+  enquiries. What nobody checked yet says "Not checked yet".
+* New: an enquiry that the old plugin "Divi Contact Form DB" saved twice is shown
+  and counted once. Nothing is deleted: the second copy is kept, and it goes only
+  when you delete the enquiry.
+* New: the file for Excel has one column for each field of the form, and says if
+  the email was sent.
+* Changed: the boxes to tick are behind "Choose several".
+* Security: a visitor cannot write the notes that Form Vault keeps with an
+  enquiry.
 
 = 2.0.0 =
 * New name: Form Vault. Your leads and settings stay. A site with the folder

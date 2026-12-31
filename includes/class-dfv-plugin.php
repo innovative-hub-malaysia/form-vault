@@ -62,6 +62,7 @@ final class DFV_Plugin {
 		// Admin surface is always on (read past leads / adjust config even if
 		// no form plugin is active).
 		if ( is_admin() ) {
+			DFV_UI::init();
 			DFV_Admin_List::init();
 			DFV_Admin_Analytics::init();
 			DFV_Settings_Page::init();
@@ -98,6 +99,7 @@ final class DFV_Plugin {
 	protected function includes() {
 		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-settings.php';
 		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-store.php';
+		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-marks.php';
 		require_once DFV_PLUGIN_DIR . 'includes/capture/interface-dfv-source.php';
 		require_once DFV_PLUGIN_DIR . 'includes/capture/class-dfv-capture.php';
 		require_once DFV_PLUGIN_DIR . 'includes/capture/class-dfv-source-divi.php';
@@ -112,6 +114,9 @@ final class DFV_Plugin {
 		if ( is_admin() ) {
 			require_once DFV_PLUGIN_DIR . 'includes/class-dfv-import.php';
 			require_once DFV_PLUGIN_DIR . 'includes/class-dfv-onboarding.php';
+			require_once DFV_PLUGIN_DIR . 'includes/admin/class-dfv-ui.php';
+			require_once DFV_PLUGIN_DIR . 'includes/admin/class-dfv-fields.php';
+			require_once DFV_PLUGIN_DIR . 'includes/admin/class-dfv-csv.php';
 			require_once DFV_PLUGIN_DIR . 'includes/admin/class-dfv-admin-list.php';
 			require_once DFV_PLUGIN_DIR . 'includes/admin/class-dfv-admin-analytics.php';
 			require_once DFV_PLUGIN_DIR . 'includes/admin/class-dfv-settings-page.php';
@@ -195,7 +200,7 @@ final class DFV_Plugin {
 		if ( empty( $error ) ) {
 			if ( ! DFV_Install::table_exists() ) {
 				echo '<div class="notice notice-error"><p><strong>Form Vault:</strong> ';
-				esc_html_e( 'the table with the submissions is missing in the database, so new enquiries are NOT saved. The forms and their emails still work. Put back a backup of the database that has this table. Without a backup: switch Form Vault off and on again, then it starts with an empty table.', 'form-vault' );
+				esc_html_e( 'the table with the enquiries is missing in the database, so new enquiries are NOT saved. The forms and their emails still work. Put back a backup of the database that has this table. Without a backup: switch Form Vault off and on again, then it starts with an empty table.', 'form-vault' );
 				echo '</p></div>';
 			}
 			return;
@@ -203,7 +208,7 @@ final class DFV_Plugin {
 		echo '<div class="notice notice-error"><p><strong>Form Vault:</strong> ';
 		printf(
 			/* translators: %s: database error. */
-			esc_html__( 'the submissions table could not be created, so NOTHING can be stored (capture and import both fail). Database said: %s - share this with the developer. The plugin retries on every page load until it succeeds.', 'form-vault' ),
+			esc_html__( 'the table for the enquiries could not be created, so NOTHING can be stored (capture and import both fail). Database said: %s - share this with the developer. The plugin retries on every page load until it succeeds.', 'form-vault' ),
 			'<code>' . esc_html( $error ) . '</code>'
 		);
 		echo '</p></div>';
@@ -220,7 +225,7 @@ final class DFV_Plugin {
 			return;
 		}
 		echo '<div class="notice notice-warning"><p><strong>Form Vault:</strong> ';
-		esc_html_e( 'No supported form found. New enquiries are not saved. Form Vault works with the forms of Divi and of Contact Form 7. Your existing leads and settings are still here.', 'form-vault' );
+		esc_html_e( 'No supported form found. New enquiries are not saved. Form Vault works with the forms of Divi and of Contact Form 7. Your existing enquiries and settings are still here.', 'form-vault' );
 		echo '</p></div>';
 	}
 }

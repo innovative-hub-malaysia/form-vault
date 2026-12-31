@@ -24,7 +24,9 @@ and constants keep their old names (`dfv_`), see the comment in `form-vault.php`
 | Form tests | A submission by GuardNgin, or with a field that starts with `IHTEST`: visible as "Test", not counted, no GA4 event, deleted after 30 days |
 | Attribution | Front-end cookie keeps first + last touch UTMs, landing page, referrer; attached at capture |
 | Spam | Honeypot (JS-injected, Divi only, markup untouched) + heuristics; flags, never blocks |
-| Backend | Submissions list (filters, detail, bulk, CSV) + analytics + data/privacy tools |
+| Backend | Enquiries (not sent by email, search, detail, "Done", file for Excel), Numbers, Settings with data and privacy tools. The look is the one of GuardNgin: `assets/css/dfv-admin.css` has a copy of its colours, only for `.fv` |
+| Not sent by email | Contact Form 7 says it at once. For Divi and old enquiries GuardNgin says it with the functions below. See "What is known about the email" |
+| Second copies | "Divi Contact Form DB" saved many enquiries twice. The second row stays in the table with the note `_double` and is not shown or counted. It is deleted together with the first one |
 | GA4 | `generate_lead` with the shared IH schema (`lead_source`, `method`, page/form/utm/device) |
 | Personal data | WordPress tools "Export Personal Data" and "Erase Personal Data"; leads are deleted after 5 years, or after the time that is set (1 to 10 years, or never) |
 | Import | Finds the enquiries of the old "Divi Contact Form DB" and copies them after a click, 200 per page load, never twice; the old data stays untouched |
@@ -108,7 +110,7 @@ on. Moving is not urgent. When you do it, keep this order:
    is there twice, with the steps below. The old one still does the work.
 4. Switch off the one in the folder `divi-form-vault`. The new one takes over
    with the same leads and settings.
-5. Look at the list of leads and send one form with `IHTEST`.
+5. Look at the list of enquiries and send one form with `IHTEST`.
 6. Delete the one in the folder `divi-form-vault`, while the new one is switched
    on. WordPress asks if you want to delete the plugin "and its data": the leads
    stay, because the new one is there.
@@ -148,7 +150,7 @@ Form Vault stores no uploaded files, only their names, so there are no files to
 delete with a lead.
 
 A backup of the database also brings back the settings of its day, and one that was
-made during a wait may bring no new wait: look at "Keep leads for" right after you put
+made during a wait may bring no new wait: look at "Keep enquiries for" right after you put
 a backup back, because a later choice, for example "Keep until I delete them", is lost.
 
 ## Verification status (first site: 2026-07-28)
@@ -187,11 +189,13 @@ first live submission, GA4 DebugView, spam paths).
 ## Functions for other plugins
 
 Use them with `function_exists()`, on the hook `init` or later. They only read,
-except `form_vault_import_step()` and `form_vault_mark_unsent()`.
+except `form_vault_import_step()` and the three `form_vault_mark_...()`.
 
 - `form_vault_status()` - version, `sources` (`divi`, `cf7`), `healthy`,
-  `saves_since`, `leads_30_days`, `last_lead`, `oldest_lead`. Numbers and times
-  only, nothing about a person.
+  `saves_since`, `leads_30_days`, `last_lead`, `oldest_lead`, and `unsent` with
+  `open` (not sent by email, or maybe not, and not "Done"), `first` and `last`
+  (Unix time of the first and the last of them, 0 = none). Numbers and times only,
+  nothing about a person.
 - `form_vault_has_test( $form_id, $since )` - did a test of this form arrive
   since this Unix time?
 - `form_vault_import_status()` - how far the import from "Divi Contact Form DB"
@@ -199,15 +203,34 @@ except `form_vault_import_step()` and `form_vault_mark_unsent()`.
 - `form_vault_import_step()` - copies the next piece and gives the same, with
   `ok`. The caller checks the rights and the nonce, and switches the old plugin
   off, only when `complete` is true.
-- `form_vault_mark_unsent( $times, $id = 0 )` - marks the leads that were saved
-  in these seconds, or the one with this number, as "not sent by email". Two
-  copies of one enquiry from the old plugin are marked as a pair (`_double`) and
-  count once.
+- `form_vault_mark_unsent( $times, $id = 0 )` - the email of the leads that were
+  saved in these seconds (Unix time), or of the one with this number, did not go
+  out. Returns how many, each enquiry once.
+- `form_vault_mark_sent( $times, $id = 0 )` - the same for "it went out".
+- `form_vault_mark_checked( $from, $to )` - all records of the emails between
+  these times were read, and every failed one is marked. A lead of this time
+  without a mark is then "No failure found". Call it after the marks.
 
-In the table, `is_spam` is 0 for a lead, 1 for spam and 2 for a form test. The
-key `_mail` in `fields` says what happened to the email of the form: `sent`,
-`failed`, `unknown` (PHP stopped while sending) or `stopped` (another plugin
-stopped it).
+The action `form_vault_import_complete` runs when the import is complete and has
+brought new leads. Then the checked periods are forgotten, because the new old
+leads were never compared: check again from the beginning.
+
+## What is known about the email
+
+In the table, `is_spam` is 0 for a lead, 1 for spam and 2 for a form test. What
+Form Vault notes itself is in the column `fields`, in names with `_` in front. A
+visitor cannot write such a name.
+
+- `_mail`: `sent`, `failed`, `unknown` (PHP stopped while sending) or `stopped`
+  (another plugin stopped it). For Contact Form 7 it is written when the form is
+  sent, and no other plugin changes it. For the others a failure wins over "sent".
+- `_done`: Unix time when somebody pressed "Done".
+- `_double`: number of the row that this one is the second copy of. Two rows are
+  copies when both come from the old plugin, all texts are the same, and they are
+  not more than 2 seconds apart. Two people in one second stay two enquiries.
+
+The order: failed, sent, checked period, nothing. "Not checked yet" is shown as
+long as nothing is known: never say "all fine" about something nobody looked at.
 
 ## Adding another builder (adapter guide)
 

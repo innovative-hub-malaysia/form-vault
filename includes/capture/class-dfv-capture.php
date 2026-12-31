@@ -72,7 +72,7 @@ class DFV_Capture {
 		// An attribution supplier may hand back extra field entries to persist
 		// inside the fields JSON (e.g. the secondary touch under model 'both').
 		if ( ! empty( $attribution['_extra_fields'] ) && is_array( $attribution['_extra_fields'] ) ) {
-			$row['fields'] = array_merge( $row['fields'], self::sanitize_fields( $attribution['_extra_fields'] ) );
+			$row['fields'] = array_merge( $row['fields'], self::sanitize_fields( $attribution['_extra_fields'], true ) );
 		}
 
 		// What happened to the email of the form, when the source knows it.
@@ -129,9 +129,10 @@ class DFV_Capture {
 	 * far above any real contact form and are filterable for an edge case.
 	 *
 	 * @param mixed $fields Raw fields from the adapter.
+	 * @param bool  $own    Are they from this plugin, not from a visitor? See field_key().
 	 * @return array
 	 */
-	protected static function sanitize_fields( $fields ) {
+	protected static function sanitize_fields( $fields, $own = false ) {
 		if ( ! is_array( $fields ) ) {
 			return array();
 		}
@@ -144,7 +145,7 @@ class DFV_Capture {
 			if ( count( $clean ) >= $max_fields ) {
 				break;
 			}
-			$key = self::field_key( $key, $clean );
+			$key = self::field_key( $key, $clean, $own );
 			if ( is_array( $value ) ) {
 				$clean[ $key ] = array_map(
 					static function ( $v ) use ( $max_length ) {
@@ -163,13 +164,19 @@ class DFV_Capture {
 	 * Name of a field in the saved lead. For a name in plain English letters the same as sanitize_key(). Letters of
 	 * other languages stay, and two names that become the same get a number.
 	 *
+	 * A name with "_" at the start is only for the notes of this plugin, see DFV_Marks. Divi takes the names of its fields
+	 * from the browser, so a visitor could write such a note, for example one that hides an enquiry. The text of the field
+	 * stays, only its name changes.
+	 *
 	 * @param mixed $name  Name in the form.
 	 * @param array $taken Fields so far.
+	 * @param bool  $own   Is it a note of this plugin?
 	 * @return string
 	 */
-	public static function field_key( $name, array $taken ) {
+	public static function field_key( $name, array $taken, $own = false ) {
 		$key = strtr( (string) $name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz' );
 		$key = (string) preg_replace( '/[^\p{L}\p{M}\p{N}_\-]/u', '', $key );
+		$key = $own ? $key : ltrim( $key, '_' );
 		$key = '' === $key ? 'field' : mb_substr( $key, 0, 200, 'UTF-8' );
 		$out = $key;
 		for ( $n = 2; isset( $taken[ $out ] ); $n++ ) {

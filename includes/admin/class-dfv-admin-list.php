@@ -1,11 +1,11 @@
 <?php
 /**
- * Backend submissions view - where the leads are read.
+ * The screens with the enquiries: the list, one enquiry, and everything a person can do there.
  *
- * Owns the top-level "Form Vault" menu. The list screen is a WP_List_Table
- * with filters (form / source / spam / date range) + search, bulk actions
- * (mark spam / genuine, delete), a per-row detail view (all fields + full
- * attribution), and a CSV export that respects the active filter.
+ * At the top is the one number that counts: enquiries whose email did not go out, so nobody may know about these people.
+ * A person can mark them as done. Nothing on these screens is deleted without a question before it.
+ *
+ * Each enquiry is shown once. A second copy of the old plugin is never in a list, see DFV_Marks.
  *
  * @package FormVault
  */
@@ -20,6 +20,10 @@ class DFV_Admin_List {
 	const CAP       = 'manage_options';
 	const MENU_SLUG = 'dfv-submissions';
 	const NONCE_ACT = 'dfv_list_action';
+	const PER_PAGE  = 50;
+
+	/** What can be in the address of the list, and goes with a person from page to page. */
+	const FILTERS = array( 'form', 'src', 'spam', 'mail', 'pg', 'when', 'from', 'to', 's' );
 
 	/**
 	 * Hook registration.
@@ -31,10 +35,13 @@ class DFV_Admin_List {
 	}
 
 	/**
-	 * Top-level menu: Form Vault -> Submissions (default screen).
+	 * Top-level menu: Form Vault -> Enquiries (default screen). The number is how many nobody has opened yet.
 	 */
 	public static function add_menu() {
-		$new   = DFV_Store::count( array( 'status' => 'new', 'is_spam' => 0 ) );
+		if ( current_user_can( self::CAP ) ) {
+			DFV_Marks::fold();
+		}
+		$new   = DFV_Store::count( array( 'status' => 'new', 'is_spam' => DFV_Store::LEAD ) );
 		$badge = $new > 0 ? ' <span class="awaiting-mod count-' . (int) $new . '"><span class="pending-count">' . (int) $new . '</span></span>' : '';
 
 		add_menu_page(
@@ -49,59 +56,94 @@ class DFV_Admin_List {
 
 		add_submenu_page(
 			self::MENU_SLUG,
-			__( 'Submissions', 'form-vault' ),
-			__( 'Submissions', 'form-vault' ),
+			__( 'Enquiries', 'form-vault' ),
+			__( 'Enquiries', 'form-vault' ),
 			self::CAP,
 			self::MENU_SLUG,
 			array( __CLASS__, 'render' )
 		);
 	}
 
+	// =====================================================================
+	// The filter
+	// =====================================================================
+
 	/**
-	 * Shared: read the current filter set off the query string.
+	 * The filter in the address of the page.
 	 *
-	 * @return array Store-query args (no paging).
+	 * @param array|null $from Other values than the address, without slashes.
+	 * @return array Name => text, only what is set.
 	 */
-	public static function current_filters() {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only list filtering.
-		$args = array();
-		if ( ! empty( $_GET['form'] ) ) {
-			$args['form'] = sanitize_text_field( wp_unslash( $_GET['form'] ) );
+	public static function chosen( $from = null ) {
+		$from = null === $from ? wp_unslash( $_GET ) : $from; // phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- read-only list filtering, sanitized below.
+		$out  = array();
+		foreach ( self::FILTERS as $name ) {
+			$value = isset( $from[ $name ] ) && is_scalar( $from[ $name ] ) ? sanitize_text_field( (string) $from[ $name ] ) : '';
+			if ( '' !== $value ) {
+				$out[ $name ] = $value;
+			}
 		}
-		if ( ! empty( $_GET['src'] ) ) {
-			$args['utm_source'] = sanitize_text_field( wp_unslash( $_GET['src'] ) );
+		return $out;
+	}
+
+	/**
+	 * The same as arguments for DFV_Store::query(). Without a filter these are all submissions, spam and tests too.
+	 *
+	 * @param array|null $chosen From chosen(), null = the address of the page.
+	 * @return array
+	 */
+	public static function current_filters( $chosen = null ) {
+		$chosen = null === $chosen ? self::chosen() : $chosen;
+		$args   = array();
+		foreach ( array( 'form' => 'form', 'src' => 'utm_source', 's' => 'search' ) as $name => $arg ) {
+			if ( isset( $chosen[ $name ] ) ) {
+				$args[ $arg ] = $chosen[ $name ];
+			}
 		}
-		if ( isset( $_GET['spam'] ) && '' !== $_GET['spam'] ) {
-			$args['is_spam'] = absint( $_GET['spam'] );
+		if ( isset( $chosen['pg'] ) ) {
+			$args['page_id'] = absint( $chosen['pg'] ); // From "Numbers".
 		}
-		if ( isset( $_GET['mail'] ) && 'unsent' === $_GET['mail'] ) {
-			$args['unsent'] = true;
+		if ( isset( $chosen['spam'] ) ) {
+			$args['is_spam'] = absint( $chosen['spam'] );
 		}
-		if ( ! empty( $_GET['pg'] ) ) {
-			// Page filter - no dropdown; reached via Analytics "top pages" links.
-			$args['page_id'] = absint( $_GET['pg'] );
+		if ( isset( $chosen['mail'] ) && in_array( $chosen['mail'], array( 'unsent', 'ask' ), true ) ) {
+			$args['mail']    = 'ask' === $chosen['mail'] ? 'ask' : 'open';
+			$args['is_spam'] = DFV_Store::LEAD;
 		}
-		if ( ! empty( $_GET['from'] ) ) {
-			$args['date_from'] = sanitize_text_field( wp_unslash( $_GET['from'] ) );
+		$when = isset( $chosen['when'] ) ? $chosen['when'] : 'dates';
+		$now  = new DateTimeImmutable( 'now', wp_timezone() );
+		if ( '30' === $when ) {
+			$args['date_from'] = $now->modify( '-29 days' )->format( 'Y-m-d' );
+		} elseif ( 'year' === $when ) {
+			$args['date_from'] = $now->format( 'Y' ) . '-01-01';
+		} else {
+			foreach ( array( 'from', 'to' ) as $edge ) {
+				if ( isset( $chosen[ $edge ] ) ) {
+					$args[ 'date_' . $edge ] = $chosen[ $edge ];
+				}
+			}
 		}
-		if ( ! empty( $_GET['to'] ) ) {
-			$args['date_to'] = sanitize_text_field( wp_unslash( $_GET['to'] ) );
-		}
-		if ( ! empty( $_GET['s'] ) ) {
-			$args['search'] = sanitize_text_field( wp_unslash( $_GET['s'] ) );
-		}
-		// phpcs:enable
 		return $args;
 	}
 
 	/**
-	 * Route: detail view or the list table.
+	 * Address of the list.
+	 *
+	 * @param array $chosen Filter.
+	 * @param array $more   More values, for example view.
+	 * @return string
+	 */
+	protected static function url( array $chosen = array(), array $more = array() ) {
+		return add_query_arg( array_map( 'rawurlencode', array_map( 'strval', $chosen + $more ) ), admin_url( 'admin.php?page=' . self::MENU_SLUG ) );
+	}
+
+	/**
+	 * Route: one enquiry or the list.
 	 */
 	public static function render() {
 		if ( ! current_user_can( self::CAP ) ) {
-			wp_die( esc_html__( 'You do not have permission to view submissions.', 'form-vault' ) );
+			wp_die( esc_html__( 'You do not have permission to view enquiries.', 'form-vault' ) );
 		}
-
 		$view_id = isset( $_GET['view'] ) ? absint( $_GET['view'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only routing.
 		if ( $view_id ) {
 			self::render_detail( $view_id );
@@ -110,182 +152,490 @@ class DFV_Admin_List {
 		self::render_list();
 	}
 
+	// =====================================================================
+	// The list
+	// =====================================================================
+
 	/**
 	 * The list screen.
 	 */
 	protected static function render_list() {
-		require_once DFV_PLUGIN_DIR . 'includes/admin/class-dfv-list-table.php';
+		$chosen = self::chosen() + array( 'spam' => '0' ); // Spam and tests have their own button.
+		$args   = self::current_filters( $chosen );
+		$lead   = array( 'is_spam' => DFV_Store::LEAD );
+		$open   = DFV_Store::count( $lead + array( 'mail' => 'open' ) );
+		$ask    = DFV_Store::count( $lead + array( 'mail' => 'ask' ) );
+		$all    = DFV_Store::count( $lead );
+		$total  = DFV_Store::count( $args );
+		$pages  = max( 1, (int) ceil( $total / self::PER_PAGE ) );
+		$paged  = isset( $_GET['paged'] ) ? min( $pages, max( 1, absint( $_GET['paged'] ) ) ) : 1; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only.
+		$pick   = ! empty( $_GET['pick'] ) && $total; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only.
+		$unsent = isset( $args['mail'] ) && 'open' === $args['mail'];
+		$rows   = DFV_Store::query( $args + array( 'number' => self::PER_PAGE, 'offset' => ( $paged - 1 ) * self::PER_PAGE ) );
 
-		$table = new DFV_List_Table();
-		$table->process_bulk_action();
-		$table->prepare_items();
+		DFV_UI::open( __( 'Form Vault', 'form-vault' ), __( 'Every enquiry of this website is saved here', 'form-vault' ) );
+		self::top_card( $open, $ask, $all, $unsent );
 
-		$export_url = wp_nonce_url(
-			add_query_arg( self::export_args(), admin_url( 'admin-post.php?action=dfv_export_csv' ) ),
-			self::NONCE_ACT
+		echo '<div class="fv-tools">';
+		self::pills( $chosen, array( $all, $open, $ask ) );
+		self::search_form( $chosen );
+		echo '</div>';
+
+		echo '<div class="fv-tools">';
+		/* translators: %s: number of enquiries. */
+		echo '<div class="fv-bar"><b>' . esc_html( sprintf( _n( '%s enquiry', '%s enquiries', $total, 'form-vault' ), number_format_i18n( $total ) ) ) . '</b>';
+		if ( $total ) {
+			echo '<div class="fv-btns">';
+			if ( $unsent ) {
+				/* translators: %s: number of enquiries. */
+				echo '<button type="button" class="fv-btn" data-ask="fv-done">' . esc_html( sprintf( _n( 'Mark this %s as done', 'Mark these %s as done', $total, 'form-vault' ), number_format_i18n( $total ) ) ) . '</button>';
+			}
+			echo '<a class="fv-btn" href="' . esc_url( wp_nonce_url( add_query_arg( array_map( 'rawurlencode', $chosen ), admin_url( 'admin-post.php?action=dfv_export_csv' ) ), self::NONCE_ACT ) ) . '">' . esc_html__( 'Download this list for Excel', 'form-vault' ) . '</a>';
+			echo '<a class="fv-btn fv-plain" href="' . esc_url( self::url( $chosen, ( $pick ? array() : array( 'pick' => 1 ) ) + ( $paged > 1 ? array( 'paged' => $paged ) : array() ) ) ) . '">' . ( $pick ? esc_html__( 'Stop choosing', 'form-vault' ) : esc_html__( 'Choose several', 'form-vault' ) ) . '</a>';
+			echo '</div>';
+		}
+		echo '</div>';
+
+		if ( $unsent && $total ) {
+			DFV_UI::form( 'done', array( 'back' => http_build_query( $chosen ), 'count' => $total ) );
+			self::question(
+				'fv-done',
+				/* translators: %s: number of people. */
+				sprintf( _n( 'Does somebody take care of this person?', 'Does somebody take care of all %s people?', $total, 'form-vault' ), number_format_i18n( $total ) ),
+				__( 'They leave "Needs you now". Nothing is deleted.', 'form-vault' ),
+				'<button class="fv-btn fv-main">' . esc_html__( 'Yes, mark as done', 'form-vault' ) . '</button>'
+			);
+			echo '</form>';
+		}
+
+		if ( $pick ) {
+			DFV_UI::form( '', array( 'back' => http_build_query( $chosen ) ), 'fv-several' );
+			self::several();
+		}
+		echo '<div class="fv-card fv-list">';
+		foreach ( $rows as $row ) {
+			self::line( $row, self::url( $chosen, array( 'view' => (int) $row['id'] ) ), $pick );
+		}
+		if ( ! $rows ) {
+			self::nothing( $all, $unsent );
+		}
+		echo '</div>';
+		if ( $pick ) {
+			echo '</form>';
+		}
+		self::paging( $chosen, $paged, $pages, $pick );
+		echo '</div>';
+		DFV_UI::close();
+	}
+
+	/**
+	 * The card at the top: does somebody have to do something?
+	 *
+	 * @param int  $open Not sent by email, and nobody takes care of them.
+	 * @param int  $ask  Not checked yet.
+	 * @param int  $all  All enquiries.
+	 * @param bool $here Does the list show them already?
+	 */
+	protected static function top_card( $open, $ask, $all, $here ) {
+		echo '<div class="fv-card fv-top"><div class="fv-ring">' . ( $open ? esc_html( number_format_i18n( $open ) ) : DFV_UI::sign( 'sent', 52 ) ) . '</div><div class="fv-top-text">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- own SVG.
+		if ( $open ) {
+			$maybe = DFV_Store::count( array( 'is_spam' => DFV_Store::LEAD, 'mail' => 'maybe' ) );
+			echo '<span class="fv-now">' . DFV_UI::sign( 'no' ) . ' ' . esc_html__( 'Needs you now', 'form-vault' ) . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- own SVG.
+			/* translators: %s: number of enquiries. */
+			echo '<h2>' . esc_html( sprintf( _n( '%s enquiry was not sent by email', '%s enquiries were not sent by email', $open, 'form-vault' ), number_format_i18n( $open ) ) ) . '</h2>';
+			echo '<p>' . esc_html( _n( 'This person may still wait for an answer.', 'These people may still wait for an answer.', $open, 'form-vault' ) );
+			if ( $maybe ) {
+				/* translators: %s: number of enquiries. */
+				echo ' ' . esc_html( sprintf( __( 'For %s of them it is not certain.', 'form-vault' ), number_format_i18n( $maybe ) ) );
+			}
+			echo '</p>';
+			if ( ! $here ) {
+				echo '<div class="fv-btns"><a class="fv-btn fv-main" href="' . esc_url( self::url( array( 'mail' => 'unsent' ) ) ) . '">' . esc_html( _n( 'Show it', 'Show them', $open, 'form-vault' ) ) . '</a></div>';
+			}
+		} elseif ( ! $all ) {
+			echo '<h2>' . esc_html__( 'No enquiry yet', 'form-vault' ) . '</h2><p>' . esc_html__( 'Every form of Divi or Contact Form 7 that a visitor sends is saved here by itself.', 'form-vault' ) . '</p>';
+		} elseif ( $ask ) {
+			echo '<h2>' . esc_html__( 'Nothing to do now', 'form-vault' ) . '</h2><p>' . esc_html__( 'No enquiry is waiting for you.', 'form-vault' ) . '</p>';
+		} else {
+			$lead = array( 'is_spam' => DFV_Store::LEAD );
+			$text = __( 'No failed emails found.', 'form-vault' );
+			if ( DFV_Store::count( $lead + array( 'done' => true ) ) ) {
+				$text = __( 'No enquiry is waiting for you.', 'form-vault' );
+			} elseif ( DFV_Store::count( $lead + array( 'mail' => 'sent' ) ) === $all ) {
+				$text = __( 'Every enquiry was sent by email.', 'form-vault' );
+			}
+			echo '<h2>' . esc_html__( 'All fine', 'form-vault' ) . '</h2><p>' . esc_html( $text ) . '</p>';
+		}
+		if ( $ask ) {
+			/* translators: %s: number of enquiries. */
+			echo '<p class="fv-note">' . esc_html( sprintf( _n( '%s enquiry is not checked yet.', '%s enquiries are not checked yet.', $ask, 'form-vault' ), number_format_i18n( $ask ) ) ) . '</p>';
+		}
+		echo '</div></div>';
+	}
+
+	/**
+	 * The buttons for the kinds of enquiries. Each one with its number, without the search.
+	 *
+	 * @param array $chosen  Filter.
+	 * @param int[] $numbers All, not sent, not checked.
+	 */
+	protected static function pills( array $chosen, array $numbers ) {
+		$mail = isset( $chosen['mail'] ) ? $chosen['mail'] : '';
+		$now  = in_array( $mail, array( 'unsent', 'ask' ), true ) ? $mail : ( in_array( $chosen['spam'], array( '1', '2' ), true ) ? $chosen['spam'] : '0' );
+		$rest = array_diff_key( $chosen, array( 'mail' => 1, 'spam' => 1 ) );
+		$list = array(
+			'0'      => array( __( 'All', 'form-vault' ), $numbers[0], array() ),
+			'unsent' => array( __( 'Not sent by email', 'form-vault' ), $numbers[1], array( 'mail' => 'unsent' ) ),
+			'ask'    => array( __( 'Not checked yet', 'form-vault' ), $numbers[2], array( 'mail' => 'ask' ) ),
+			'1'      => array( __( 'Spam', 'form-vault' ), DFV_Store::count( array( 'is_spam' => DFV_Store::SPAM ) ), array( 'spam' => '1' ) ),
+			'2'      => array( __( 'Tests', 'form-vault' ), DFV_Store::count( array( 'is_spam' => DFV_Store::TEST ) ), array( 'spam' => '2' ) ),
 		);
+		if ( ! $numbers[2] && 'ask' !== $now ) {
+			unset( $list['ask'] );
+		}
+		echo '<nav class="fv-pills" aria-label="' . esc_attr__( 'Kinds of enquiries', 'form-vault' ) . '">';
+		foreach ( $list as $key => $one ) {
+			echo '<a class="fv-pill" href="' . esc_url( self::url( $one[2] + $rest ) ) . '"' . ( (string) $key === $now ? ' aria-current="page"' : '' ) . '>' . esc_html( $one[0] . ' ' . number_format_i18n( $one[1] ) ) . '</a>';
+		}
+		echo '</nav>';
+	}
 
-		echo '<div class="wrap">';
-		echo '<h1 class="wp-heading-inline">' . esc_html__( 'Submissions', 'form-vault' ) . '</h1> ';
-		echo '<a href="' . esc_url( $export_url ) . '" class="page-title-action">' . esc_html__( 'Export CSV', 'form-vault' ) . '</a>';
-		echo '<hr class="wp-header-end">';
+	/**
+	 * Search, form and time.
+	 *
+	 * @param array $chosen Filter.
+	 */
+	protected static function search_form( array $chosen ) {
+		$is = static function ( $name ) use ( $chosen ) {
+			return isset( $chosen[ $name ] ) ? $chosen[ $name ] : '';
+		};
+		$when  = '' === $is( 'when' ) && '' !== $is( 'from' ) . $is( 'to' ) ? 'dates' : $is( 'when' );
+		$names = DFV_Store::form_names();
 
-		echo '<style>.dfv-who{display:none}@media (max-width:782px){.dfv-who{display:block;color:#1d2327;overflow-wrap:anywhere}}</style>'; // A phone shows only the first column.
-		echo '<form method="get">';
-		echo '<input type="hidden" name="page" value="' . esc_attr( self::MENU_SLUG ) . '">';
-		$table->search_box( __( 'Search submissions', 'form-vault' ), 'dfv' );
-		$table->display();
-		echo '</form>';
+		echo '<form class="fv-find" method="get" action="' . esc_url( admin_url( 'admin.php' ) ) . '"><input type="hidden" name="page" value="' . esc_attr( self::MENU_SLUG ) . '">';
+		foreach ( array_intersect_key( $chosen, array_flip( array( 'mail', 'spam', 'src', 'pg' ) ) ) as $name => $value ) {
+			echo '<input type="hidden" name="' . esc_attr( $name ) . '" value="' . esc_attr( $value ) . '">';
+		}
+		echo '<input type="search" name="s" value="' . esc_attr( $is( 's' ) ) . '" placeholder="' . esc_attr__( 'Name, email or word', 'form-vault' ) . '" aria-label="' . esc_attr__( 'Search', 'form-vault' ) . '">';
+
+		echo '<select name="form" aria-label="' . esc_attr__( 'Form', 'form-vault' ) . '" data-send><option value="">' . esc_html__( 'All forms', 'form-vault' ) . '</option>';
+		foreach ( $names as $form => $name ) {
+			echo '<option value="' . esc_attr( $form ) . '"' . selected( $is( 'form' ), (string) $form, false ) . '>' . esc_html( $name['label'] ) . '</option>';
+		}
+		echo '</select>';
+
+		echo '<select name="when" aria-label="' . esc_attr__( 'Time', 'form-vault' ) . '" data-send data-dates="dates">';
+		foreach ( array(
+			''      => __( 'Any time', 'form-vault' ),
+			'30'    => __( 'Last 30 days', 'form-vault' ),
+			'year'  => __( 'This year', 'form-vault' ),
+			'dates' => __( 'Choose dates', 'form-vault' ),
+		) as $value => $label ) {
+			echo '<option value="' . esc_attr( $value ) . '"' . selected( $when, (string) $value, false ) . '>' . esc_html( $label ) . '</option>';
+		}
+		echo '</select>';
+		echo '<span class="fv-dates"' . ( 'dates' === $when ? '' : ' hidden' ) . '>';
+		foreach ( array( 'from' => __( 'From', 'form-vault' ), 'to' => __( 'To', 'form-vault' ) ) as $name => $label ) {
+			echo '<label>' . esc_html( $label ) . ' <input type="date" name="' . esc_attr( $name ) . '" value="' . esc_attr( 'dates' === $when ? $is( $name ) : '' ) . '"' . ( 'dates' === $when ? '' : ' disabled' ) . '></label>';
+		}
+		echo '</span><button class="fv-btn">' . esc_html__( 'Search', 'form-vault' ) . '</button></form>';
+
+		// From a link in "Numbers". There is no field for these.
+		$chips = array();
+		if ( '' !== $is( 'src' ) ) {
+			/* translators: %s: where visitors came from, for example google. */
+			$chips['src'] = sprintf( __( 'Came from: %s', 'form-vault' ), $is( 'src' ) );
+		}
+		if ( absint( $is( 'pg' ) ) ) {
+			$title = DFV_Store::name_from_page( get_the_title( absint( $is( 'pg' ) ) ) );
+			/* translators: %s: title of a page. */
+			$chips['pg'] = sprintf( __( 'Page: %s', 'form-vault' ), '' !== $title ? $title : absint( $is( 'pg' ) ) );
+		}
+		if ( $chips ) {
+			echo '<div class="fv-chips">';
+			foreach ( $chips as $name => $text ) {
+				echo '<a class="fv-chip" href="' . esc_url( self::url( array_diff_key( $chosen, array( $name => 1 ) ) ) ) . '">' . esc_html( $text ) . ' <span aria-hidden="true">&#215;</span><span class="screen-reader-text">' . esc_html__( 'Take this filter away', 'form-vault' ) . '</span></a>';
+			}
+			echo '</div>';
+		}
+	}
+
+	/**
+	 * One enquiry in the list.
+	 *
+	 * @param array  $row  Submission.
+	 * @param string $url  Its page.
+	 * @param bool   $pick With a box to tick?
+	 */
+	public static function line( array $row, $url, $pick = false ) {
+		$read  = DFV_Fields::read( $row['fields'] );
+		$who   = DFV_Fields::who( $read );
+		$lead  = DFV_Store::LEAD === (int) $row['is_spam'];
+		$state = $lead ? DFV_Marks::state( $row ) : 'sent';
+		$word  = $lead ? DFV_UI::word( $state ) : ( DFV_Store::TEST === (int) $row['is_spam'] ? __( 'Test', 'form-vault' ) : __( 'Spam', 'form-vault' ) );
+		$tag   = $pick ? 'label' : 'a';
+		echo '<' . $tag . ' class="fv-row"' . ( $pick ? '' : ' href="' . esc_url( $url ) . '"' ) . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- one of two words.
+		if ( $pick ) {
+			echo '<input type="checkbox" name="ids[]" value="' . (int) $row['id'] . '">';
+		}
+		echo $lead ? DFV_UI::sign( $state ) : '<span class="fv-nosign"></span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- own SVG.
+		echo '<span class="fv-who"><b>' . esc_html( $who );
+		if ( $lead && 'new' === $row['status'] ) {
+			echo ' <i class="fv-new">' . esc_html__( 'New', 'form-vault' ) . '</i>';
+		}
+		echo '</b><span>' . esc_html( DFV_Fields::about( $read ) ) . '</span></span>';
+		echo '<span class="fv-state"><span>' . esc_html( DFV_Store::local_time( $row['submitted_at'], 'j M Y' ) ) . '</span><strong' . ( in_array( $state, array( 'no', 'maybe' ), true ) ? ' class="fv-bad"' : '' ) . '>' . esc_html( $word ) . '</strong></span>';
+		echo '</' . $tag . '>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- one of two words.
+	}
+
+	/**
+	 * What can be done with the ticked ones.
+	 */
+	protected static function several() {
+		echo '<div class="fv-bar fv-several"><label class="fv-all"><input type="checkbox" data-all> ' . esc_html__( 'All on this page', 'form-vault' ) . '</label><div class="fv-btns">';
+		foreach ( array(
+			'spam'    => __( 'This is spam', 'form-vault' ),
+			'genuine' => __( 'This is not spam', 'form-vault' ),
+			'read'    => __( 'Mark as opened', 'form-vault' ),
+			'unread'  => __( 'Mark as new', 'form-vault' ),
+		) as $do => $label ) {
+			echo '<button class="fv-btn" name="do" value="' . esc_attr( $do ) . '">' . esc_html( $label ) . '</button>';
+		}
+		echo '<button type="button" class="fv-btn fv-plain" data-ask="fv-delete">' . esc_html__( 'Delete', 'form-vault' ) . '</button></div></div>';
+		self::question( 'fv-delete', __( 'Delete the ticked enquiries for good?', 'form-vault' ), __( 'Nobody can bring them back.', 'form-vault' ), '<button class="fv-btn fv-danger" name="do" value="delete">' . esc_html__( 'Yes, delete', 'form-vault' ) . '</button>' );
+	}
+
+	/**
+	 * A question before something big. It opens with a button that has data-ask.
+	 *
+	 * @param string $id     ID.
+	 * @param string $title  Question.
+	 * @param string $text   What happens.
+	 * @param string $button The button that does it, as HTML.
+	 */
+	protected static function question( $id, $title, $text, $button ) {
+		echo '<div class="fv-card fv-box fv-ask" id="' . esc_attr( $id ) . '" role="group" aria-labelledby="' . esc_attr( $id ) . '-t" hidden><h2 id="' . esc_attr( $id ) . '-t" tabindex="-1">' . esc_html( $title ) . '</h2><p>' . esc_html( $text ) . '</p><div class="fv-btns">' . $button . '<button type="button" class="fv-btn" data-no>' . esc_html__( 'No, go back', 'form-vault' ) . '</button></div></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- the button is escaped where it is made.
+	}
+
+	/**
+	 * Text of an empty list.
+	 *
+	 * @param int  $all    All enquiries.
+	 * @param bool $unsent Only those that were not sent?
+	 */
+	protected static function nothing( $all, $unsent ) {
+		echo '<div class="fv-empty"><b>' . ( $unsent ? esc_html__( 'Nothing here. No enquiry is waiting.', 'form-vault' ) : ( $all ? esc_html__( 'Nothing found.', 'form-vault' ) : esc_html__( 'No enquiry yet.', 'form-vault' ) ) ) . '</b>';
+		if ( $all ) {
+			echo '<a class="fv-btn" href="' . esc_url( self::url() ) . '">' . esc_html__( 'Show all enquiries', 'form-vault' ) . '</a>';
+		}
 		echo '</div>';
 	}
 
 	/**
-	 * Current filters as export-url args.
+	 * Links to the other pages of the list.
 	 *
-	 * @return array
+	 * @param array $chosen Filter.
+	 * @param int   $paged  This page.
+	 * @param int   $pages  Number of pages.
+	 * @param bool  $pick   With boxes to tick?
 	 */
-	protected static function export_args() {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended
-		$keep = array( 'form', 'src', 'spam', 'mail', 'from', 'to', 's', 'pg' );
-		$args = array();
-		foreach ( $keep as $key ) {
-			if ( isset( $_GET[ $key ] ) && '' !== $_GET[ $key ] ) {
-				$args[ $key ] = sanitize_text_field( wp_unslash( $_GET[ $key ] ) );
-			}
+	protected static function paging( array $chosen, $paged, $pages, $pick ) {
+		if ( $pages < 2 ) {
+			return;
 		}
-		// phpcs:enable
-		return $args;
+		$more = $pick ? array( 'pick' => 1 ) : array();
+		echo '<nav class="fv-bar fv-paging" aria-label="' . esc_attr__( 'Pages', 'form-vault' ) . '">';
+		echo $paged > 1 ? '<a class="fv-btn" href="' . esc_url( self::url( $chosen, array( 'paged' => $paged - 1 ) + $more ) ) . '">' . esc_html__( 'Newer', 'form-vault' ) . '</a>' : '<span></span>';
+		/* translators: 1: number of this page, 2: number of pages. */
+		echo '<span class="fv-note">' . esc_html( sprintf( __( 'Page %1$s of %2$s', 'form-vault' ), number_format_i18n( $paged ), number_format_i18n( $pages ) ) ) . '</span>';
+		echo $paged < $pages ? '<a class="fv-btn" href="' . esc_url( self::url( $chosen, array( 'paged' => $paged + 1 ) + $more ) ) . '">' . esc_html__( 'Older', 'form-vault' ) . '</a>' : '<span></span>';
+		echo '</nav>';
 	}
 
+	// =====================================================================
+	// One enquiry
+	// =====================================================================
+
 	/**
-	 * The single-submission detail screen. Viewing marks a new row as read.
+	 * The page of one enquiry. Looking at a new one marks it as opened.
 	 *
 	 * @param int $id Row id.
 	 */
 	protected static function render_detail( $id ) {
-		$row = DFV_Store::get( $id );
-
-		echo '<div class="wrap">';
-		echo '<h1 class="wp-heading-inline">' . esc_html__( 'Submission', 'form-vault' ) . ' #' . (int) $id . '</h1> ';
-		echo '<a href="' . esc_url( admin_url( 'admin.php?page=' . self::MENU_SLUG ) ) . '" class="page-title-action">' . esc_html__( 'Back to list', 'form-vault' ) . '</a>';
-		echo '<hr class="wp-header-end">';
-
+		$chosen = self::chosen();
+		$row    = DFV_Store::get( $id );
+		if ( $row && isset( $row['fields']['_double'] ) ) {
+			$row = DFV_Store::get( $row['fields']['_double'] ); // An old link to the second copy.
+		}
 		if ( ! $row ) {
-			echo '<p>' . esc_html__( 'This submission no longer exists.', 'form-vault' ) . '</p></div>';
+			DFV_UI::open( __( 'This enquiry is not here any more', 'form-vault' ), '', self::url( $chosen ), __( 'All enquiries', 'form-vault' ) );
+			DFV_UI::close();
 			return;
 		}
-
+		$id = (int) $row['id'];
 		if ( 'new' === $row['status'] ) {
 			DFV_Store::update_fields( $id, array( 'status' => 'read' ) );
-			$row['status'] = 'read';
 		}
-
-		$is_test = DFV_Store::TEST === (int) $row['is_spam'];
-		if ( $is_test ) {
-			echo '<div class="notice notice-info inline"><p>' . esc_html( DFV_Formtest::explain( $row ) ) . '</p></div>';
-		}
-
-		$toggle_url = wp_nonce_url(
-			admin_url( 'admin-post.php?action=dfv_row_action&do=' . ( $row['is_spam'] ? 'genuine' : 'spam' ) . '&id=' . (int) $id ),
-			self::NONCE_ACT
-		);
-		$delete_url = wp_nonce_url(
-			admin_url( 'admin-post.php?action=dfv_row_action&do=delete&id=' . (int) $id ),
-			self::NONCE_ACT
+		$read = DFV_Fields::read( $row['fields'] );
+		$date = DFV_Store::local_time( $row['submitted_at'], 'j M Y, H:i' );
+		$form = DFV_Store::form_label( $row, DFV_Store::form_names() );
+		$back = array(
+			'id'   => $id,
+			'back' => http_build_query( $chosen ),
 		);
 
-		echo '<p>';
-		echo '<a href="' . esc_url( $toggle_url ) . '" class="button">' . ( $row['is_spam'] ? esc_html__( 'Mark genuine', 'form-vault' ) : esc_html__( 'Mark spam', 'form-vault' ) ) . '</a> ';
-		echo '<a href="' . esc_url( $delete_url ) . '" class="button button-link-delete" onclick="return confirm(' . esc_js( wp_json_encode( __( 'Delete this submission permanently?', 'form-vault' ) ) ) . ');">' . esc_html__( 'Delete', 'form-vault' ) . '</a>';
-		echo '</p>';
+		DFV_UI::open( DFV_Fields::who( $read ), $date, self::url( $chosen ), __( 'All enquiries', 'form-vault' ) );
+		self::state_card( $row, $back );
 
-		echo '<style>.widefat.dfv-lead td{overflow-wrap:anywhere}@media (max-width:600px){.widefat.dfv-lead th{width:30%!important}}</style>'; // A long address must not make the page wider than a phone.
-
-		// --- The form fields. ----------------------------------------------.
-		echo '<h2>' . esc_html__( 'Form fields', 'form-vault' ) . '</h2>';
-		echo '<table class="widefat striped dfv-lead" style="max-width:760px"><tbody>';
-		$internal = array();
-		$mail     = isset( $row['fields']['_mail'] ) ? self::mail_label( $row['fields']['_mail'] ) : '';
-		$double   = isset( $row['fields']['_double'] ) ? (int) $row['fields']['_double'] : '';
-		unset( $row['fields']['_mail'], $row['fields']['_double'] );
+		echo '<div class="fv-card fv-box"><h2>' . esc_html__( 'The enquiry', 'form-vault' ) . '</h2><dl>';
+		$copy = array( $date );
 		foreach ( (array) $row['fields'] as $key => $value ) {
-			if ( '_' === substr( (string) $key, 0, 1 ) ) {
-				$internal[ $key ] = $value;
-				continue;
+			$text = trim( DFV_Fields::text( $value ) );
+			if ( '_' !== substr( (string) $key, 0, 1 ) && '' !== $text ) {
+				$copy[] = DFV_Fields::label( $key ) . ': ' . $text;
+				self::fact( DFV_Fields::label( $key ), nl2br( esc_html( $text ) ) );
 			}
-			$text  = is_array( $value ) ? implode( ', ', array_map( 'strval', $value ) ) : (string) $value;
-			$label = ucwords( str_replace( array( '-', '_' ), ' ', (string) $key ) ); // Display-only: 'email-address' -> 'Email Address'.
-			echo '<tr><th style="width:200px">' . esc_html( $label ) . '</th><td>' . nl2br( esc_html( $text ) ) . '</td></tr>';
 		}
-		echo '</tbody></table>';
+		$page = '' !== (string) $row['page_title'] ? DFV_Store::name_from_page( $row['page_title'] ) : (string) $row['page_url'];
+		if ( '' !== $page ) {
+			$link = '' !== (string) $row['page_url'] ? '<a href="' . esc_url( $row['page_url'] ) . '" target="_blank" rel="noopener">' . esc_html( $page ) . '</a>' : esc_html( $page );
+			/* translators: 1: name of a form, 2: title of a page. */
+			$text   = __( '%1$s, on the page "%2$s"', 'form-vault' );
+			$copy[] = __( 'Form', 'form-vault' ) . ': ' . sprintf( $text, $form, $page );
+			$form   = sprintf( esc_html( $text ), esc_html( $form ), $link );
+		} else {
+			$form = esc_html( $form );
+		}
+		self::fact( __( 'Form', 'form-vault' ), $form );
+		echo '</dl>';
 
-		// --- Context + attribution. ----------------------------------------.
-		echo '<h2>' . esc_html__( 'Lead context', 'form-vault' ) . '</h2>';
-		echo '<table class="widefat striped dfv-lead" style="max-width:760px"><tbody>';
-		$meta = array(
-			__( 'Submitted', 'form-vault' )       => DFV_Store::local_time( $row['submitted_at'], 'Y-m-d H:i:s' ) . ' (' . $row['submitted_at'] . ' GMT)',
-			__( 'Status', 'form-vault' )          => $row['status'] . ' / ' . self::kind_label( $row['is_spam'] ),
-			__( 'Email of the form', 'form-vault' ) => $mail,
-			__( 'Saved twice by the old plugin, the first one is number', 'form-vault' ) => $double,
-			__( 'Source', 'form-vault' )          => $row['source'],
-			__( 'Form', 'form-vault' )            => trim( DFV_Store::form_label( $row, DFV_Store::form_names() ) . ' ' . $row['form_id'] ),
-			__( 'Page', 'form-vault' )            => trim( $row['page_title'] . ' ' . $row['page_url'] ),
-			__( 'UTM source / medium', 'form-vault' )   => trim( $row['utm_source'] . ' / ' . $row['utm_medium'], ' /' ),
-			__( 'UTM campaign', 'form-vault' )    => $row['utm_campaign'],
-			__( 'UTM term / content', 'form-vault' )    => trim( $row['utm_term'] . ' / ' . $row['utm_content'], ' /' ),
-			__( 'Landing page', 'form-vault' )    => $row['landing_page'],
-			__( 'Referrer', 'form-vault' )        => $row['referrer'],
-			__( 'Device', 'form-vault' )          => $row['device'],
-			__( 'IP', 'form-vault' )              => $row['ip'],
-			__( 'User agent', 'form-vault' )      => $row['user_agent'],
-		);
-		foreach ( $meta as $label => $value ) {
-			if ( '' === (string) $value ) {
-				continue;
+		$copies = DFV_Store::copies( $id );
+		if ( $copies ) {
+			/* translators: %s: number of the other copy. */
+			echo '<p class="fv-note">' . esc_html( sprintf( __( 'The old plugin saved this enquiry twice. You see it once. The second copy is kept, number %s.', 'form-vault' ), implode( ', ', $copies ) ) ) . '</p>';
+		}
+
+		echo '<details><summary>' . esc_html__( 'Details', 'form-vault' ) . '</summary><dl>';
+		foreach ( array(
+			__( 'Number', 'form-vault' )              => $id,
+			__( 'Came from', 'form-vault' )           => trim( $row['utm_source'] . ' / ' . $row['utm_medium'], ' /' ),
+			__( 'Campaign', 'form-vault' )            => $row['utm_campaign'],
+			__( 'Search word / advert', 'form-vault' ) => trim( $row['utm_term'] . ' / ' . $row['utm_content'], ' /' ),
+			__( 'First page', 'form-vault' )          => $row['landing_page'],
+			__( 'Website before', 'form-vault' )      => $row['referrer'],
+			__( 'Address of the page', 'form-vault' ) => $row['page_url'],
+			__( 'Device', 'form-vault' )              => $row['device'],
+			__( 'IP address', 'form-vault' )          => $row['ip'],
+			__( 'Browser', 'form-vault' )             => $row['user_agent'],
+			__( 'Saved by', 'form-vault' )            => $row['source'],
+			__( 'ID of the form', 'form-vault' )      => $row['form_id'],
+		) as $label => $value ) {
+			if ( '' !== (string) $value ) {
+				self::fact( $label, esc_html( (string) $value ) );
 			}
-			echo '<tr><th style="width:200px">' . esc_html( $label ) . '</th><td>' . esc_html( (string) $value ) . '</td></tr>';
 		}
-		// The secondary touch (model 'both') stored inside the fields JSON.
-		foreach ( $internal as $key => $value ) {
-			echo '<tr><th style="width:200px">' . esc_html( ltrim( (string) $key, '_' ) ) . '</th><td><code>' . esc_html( is_scalar( $value ) ? (string) $value : wp_json_encode( $value ) ) . '</code></td></tr>';
+		foreach ( $read['notes'] as $key => $value ) {
+			self::fact( DFV_Fields::label( $key ), '<code>' . esc_html( $value ) . '</code>' );
 		}
-		echo '</tbody></table>';
+		echo '</dl></details>';
+
+		echo '<div class="fv-btns">';
+		DFV_UI::form( (int) $row['is_spam'] ? 'genuine' : 'spam', $back );
+		echo '<button class="fv-btn">' . esc_html( self::spam_button( $row['is_spam'] ) ) . '</button></form>';
+		echo '<button type="button" class="fv-btn fv-plain" data-ask="fv-delete">' . esc_html__( 'Delete', 'form-vault' ) . '</button></div>';
 		echo '</div>';
+
+		DFV_UI::form( 'delete', $back );
+		self::question( 'fv-delete', __( 'Delete this enquiry for good?', 'form-vault' ), $copies ? __( 'Nobody can bring it back. The second copy goes with it.', 'form-vault' ) : __( 'Nobody can bring it back.', 'form-vault' ), '<button class="fv-btn fv-danger">' . esc_html__( 'Yes, delete', 'form-vault' ) . '</button>' );
+		echo '</form>';
+		echo '<textarea id="fv-copy" readonly hidden aria-label="' . esc_attr__( 'The enquiry as text', 'form-vault' ) . '">' . esc_textarea( implode( "\n", $copy ) ) . '</textarea>';
+		DFV_UI::close();
 	}
 
 	/**
-	 * Lead, spam or test, in one word.
+	 * One line of facts.
+	 *
+	 * @param string $label Name.
+	 * @param string $html  Value, escaped.
+	 */
+	protected static function fact( $label, $html ) {
+		echo '<div><dt>' . esc_html( $label ) . '</dt><dd>' . $html . '</dd></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by the caller.
+	}
+
+	/**
+	 * Text of the button that makes it spam, or takes that back.
 	 *
 	 * @param mixed $kind Column is_spam.
 	 * @return string
 	 */
-	protected static function kind_label( $kind ) {
-		$labels = array(
-			DFV_Store::LEAD => __( 'genuine', 'form-vault' ),
-			DFV_Store::SPAM => __( 'spam', 'form-vault' ),
-			DFV_Store::TEST => __( 'test', 'form-vault' ),
-		);
-		return isset( $labels[ (int) $kind ] ) ? $labels[ (int) $kind ] : '';
+	protected static function spam_button( $kind ) {
+		if ( DFV_Store::TEST === (int) $kind ) {
+			return __( 'This is a real enquiry', 'form-vault' );
+		}
+		return (int) $kind ? __( 'This is not spam', 'form-vault' ) : __( 'This is spam', 'form-vault' );
 	}
 
 	/**
-	 * What happened to the email of the form.
+	 * What is known about the email, and what to do.
 	 *
-	 * @param mixed $mail Saved mark.
+	 * @param array $row  Submission.
+	 * @param array $back Values for the forms.
+	 */
+	protected static function state_card( array $row, array $back ) {
+		$kind  = (int) $row['is_spam'];
+		$state = DFV_Marks::state( $row );
+		$bad   = DFV_Store::LEAD === $kind && in_array( $state, array( 'no', 'maybe' ), true );
+		$word  = DFV_UI::word( $state );
+		if ( DFV_Store::TEST === $kind ) {
+			$word = __( 'Test', 'form-vault' );
+		} elseif ( $kind ) {
+			$word = __( 'Spam', 'form-vault' );
+		} elseif ( in_array( $state, array( 'no', 'maybe', 'sent' ), true ) ) {
+			/* translators: %s: Not sent, Maybe not sent, or Sent. */
+			$word = sprintf( __( '%s by email', 'form-vault' ), $word );
+		}
+		echo '<div class="fv-card fv-box fv-panel"><div class="' . ( $bad ? 'fv-now' : 'fv-is' ) . '">' . ( $kind ? '' : DFV_UI::sign( $state ) ) . ' <b>' . esc_html( $word ) . '</b></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- own SVG.
+		echo '<p>' . esc_html( DFV_Store::TEST === $kind ? DFV_Formtest::explain( $row ) : ( $kind ? __( 'It looks like spam, so it is not counted. Nothing was blocked.', 'form-vault' ) : self::explain( $row, $state ) ) ) . '</p>';
+		if ( $bad ) {
+			echo '<ol><li><span class="fv-n">1</span><div><span>' . esc_html__( 'Somebody must answer this person. Copy the enquiry and send it to the one who answers for this website.', 'form-vault' ) . '</span><button type="button" class="fv-btn fv-main" data-copy="' . esc_attr__( 'Copied', 'form-vault' ) . '" data-hand="' . esc_attr__( 'Please copy this text by hand.', 'form-vault' ) . '">' . esc_html__( 'Copy the enquiry', 'form-vault' ) . '</button></div></li>';
+			echo '<li><span class="fv-n">2</span><div><span>' . esc_html__( 'Is it sent? Then this one is finished.', 'form-vault' ) . '</span>';
+			DFV_UI::form( 'done', $back );
+			echo '<button class="fv-btn">' . esc_html__( 'Done', 'form-vault' ) . '</button></form></div></li></ol>';
+		} elseif ( ! $kind && 'done' === $state ) {
+			DFV_UI::form( 'open', $back );
+			echo '<button class="fv-btn">' . esc_html__( 'Not done, open it again', 'form-vault' ) . '</button></form>';
+		}
+		echo '</div>';
+	}
+
+	/**
+	 * A state in one or two sentences.
+	 *
+	 * @param array  $row   Submission.
+	 * @param string $state From DFV_Marks::state().
 	 * @return string
 	 */
-	public static function mail_label( $mail ) {
-		$labels = array(
-			'sent'    => __( 'The form says it was sent', 'form-vault' ),
-			'failed'  => __( 'NOT sent - your server could not send it. This lead is the only copy.', 'form-vault' ),
-			'unknown' => __( 'Not certain - the server stopped while it was sending. Please contact this person.', 'form-vault' ),
-			'stopped' => __( 'NOT sent - another plugin stopped it. The visitor saw a message that it did not work.', 'form-vault' ),
+	protected static function explain( array $row, $state ) {
+		if ( 'no' === $state && 'stopped' === $row['fields']['_mail'] ) {
+			return __( 'Another plugin of this website stopped the email, so nobody got a message about this enquiry. The visitor saw that it did not work.', 'form-vault' );
+		}
+		$texts = array(
+			'no'    => __( 'The website could not send the email, so nobody got a message about this enquiry.', 'form-vault' ),
+			'maybe' => __( 'The server stopped while it was sending. Maybe the email went out, maybe not.', 'form-vault' ),
+			'sent'  => __( 'The mail server took the email. We cannot see if somebody read it.', 'form-vault' ),
+			'none'  => __( 'GuardNgin looked in the records of the website and found no failed email for this enquiry.', 'form-vault' ),
+			'ask'   => defined( 'GUARDNGIN_VERSION' ) ? __( 'We do not know yet if the email went out. GuardNgin compares it with the records of the website.', 'form-vault' ) : __( 'We do not know if the email went out. The plugin GuardNgin can find it out.', 'form-vault' ),
+			'done'  => __( 'The email was not sent. Somebody took care of this person.', 'form-vault' ),
 		);
-		return is_string( $mail ) && isset( $labels[ $mail ] ) ? $labels[ $mail ] : '';
+		return $texts[ $state ];
 	}
 
+	// =====================================================================
+	// What the buttons do
+	// =====================================================================
+
 	/**
-	 * Single-row actions from the detail screen (spam / genuine / delete).
+	 * Everything that changes enquiries: spam, genuine, read, unread, done, open, undo, delete.
 	 */
 	public static function handle_row_action() {
 		if ( ! current_user_can( self::CAP ) ) {
@@ -293,27 +643,79 @@ class DFV_Admin_List {
 		}
 		check_admin_referer( self::NONCE_ACT );
 
-		$id = isset( $_GET['id'] ) ? absint( $_GET['id'] ) : 0;
-		$do = isset( $_GET['do'] ) ? sanitize_key( wp_unslash( $_GET['do'] ) ) : '';
+		$sent = wp_unslash( $_POST ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- each value below.
+		$do   = isset( $sent['do'] ) ? sanitize_key( $sent['do'] ) : '';
+		$id   = isset( $sent['id'] ) ? absint( $sent['id'] ) : 0;
+		$ids  = $id ? array( $id ) : array_filter( array_map( 'absint', isset( $sent['ids'] ) ? (array) $sent['ids'] : array() ) );
+		$back = array();
+		if ( isset( $sent['back'] ) && is_string( $sent['back'] ) ) {
+			parse_str( $sent['back'], $back );
+		}
+		$back = self::chosen( $back );
+		$set  = array(
+			'spam'    => array( 'is_spam' => DFV_Store::SPAM ),
+			'genuine' => array( 'is_spam' => DFV_Store::LEAD ),
+			'read'    => array( 'status' => 'read' ),
+			'unread'  => array( 'status' => 'new' ),
+		);
+		$url  = self::url( $back );
 
-		$back = admin_url( 'admin.php?page=' . self::MENU_SLUG );
-
-		if ( $id && 'spam' === $do ) {
-			DFV_Store::update_fields( $id, array( 'is_spam' => 1 ) );
-			$back = admin_url( 'admin.php?page=' . self::MENU_SLUG . '&view=' . $id );
-		} elseif ( $id && 'genuine' === $do ) {
-			DFV_Store::update_fields( $id, array( 'is_spam' => 0 ) );
-			$back = admin_url( 'admin.php?page=' . self::MENU_SLUG . '&view=' . $id );
-		} elseif ( $id && 'delete' === $do ) {
-			DFV_Store::delete( $id );
+		if ( isset( $set[ $do ] ) ) {
+			foreach ( $ids as $one ) {
+				DFV_Marks::update( $one, $set[ $do ] );
+			}
+			/* translators: %s: number of enquiries. */
+			$many = sprintf( _n( 'Changed: %s enquiry', 'Changed: %s enquiries', count( $ids ), 'form-vault' ), number_format_i18n( count( $ids ) ) );
+			$text = array(
+				'spam'    => __( 'This is spam now', 'form-vault' ),
+				'genuine' => __( 'This is a real enquiry now', 'form-vault' ),
+			);
+			DFV_UI::say( $ids ? ( $id && isset( $text[ $do ] ) ? $text[ $do ] : $many ) : __( 'Nothing was ticked', 'form-vault' ) );
+			$url = $id ? self::url( $back, array( 'view' => $id ) ) : $url;
+		} elseif ( 'delete' === $do ) {
+			$gone = 0;
+			foreach ( $ids as $one ) {
+				$gone += DFV_Store::delete( $one ) ? 1 : 0;
+			}
+			/* translators: %s: number of enquiries. */
+			DFV_UI::say( $ids ? sprintf( _n( '%s enquiry deleted', '%s enquiries deleted', $gone, 'form-vault' ), number_format_i18n( $gone ) ) : __( 'Nothing was ticked', 'form-vault' ) );
+		} elseif ( 'done' === $do ) {
+			$url = self::mark_done( $id, $back, isset( $sent['count'] ) ? absint( $sent['count'] ) : 0 );
+		} elseif ( 'open' === $do && $id ) {
+			DFV_Marks::undo( array( 'id' => $id ) );
+			$url = self::url( $back, array( 'view' => $id ) );
+		} elseif ( 'undo' === $do && ! empty( $sent['time'] ) ) {
+			DFV_Marks::undo( array( 'done' => absint( $sent['time'] ) ) );
+			DFV_UI::say( __( 'Taken back', 'form-vault' ) );
+			$url = self::url( array( 'mail' => 'unsent' ) );
 		}
 
-		wp_safe_redirect( $back );
+		wp_safe_redirect( $url );
 		exit;
 	}
 
 	/**
-	 * Stream the CSV export (respects the active filters).
+	 * Mark one enquiry, or all of a list, as done.
+	 *
+	 * @param int   $id    Number, 0 = the list.
+	 * @param array $back  Filter of the list.
+	 * @param int   $count How many the person saw. When there are others now, nothing is marked: nobody saw these.
+	 * @return string Where to go.
+	 */
+	protected static function mark_done( $id, array $back, $count ) {
+		$args = $id ? array( 'id' => $id ) : self::current_filters( array( 'mail' => 'unsent' ) + $back );
+		if ( ! $id && DFV_Store::count( $args ) !== $count ) {
+			DFV_UI::say( __( 'The list changed in the meantime. Please look at it again.', 'form-vault' ) );
+			return self::url( array( 'mail' => 'unsent' ) + $back );
+		}
+		list( $done, $time ) = DFV_Marks::done( $args );
+		/* translators: %s: number of enquiries. */
+		DFV_UI::say( $id ? __( 'Done', 'form-vault' ) : sprintf( _n( '%s enquiry done', '%s enquiries done', $done, 'form-vault' ), number_format_i18n( $done ) ), $done ? $time : 0 );
+		return self::url( DFV_Store::count( array( 'is_spam' => DFV_Store::LEAD, 'mail' => 'open' ) ) ? array( 'mail' => 'unsent' ) : array() );
+	}
+
+	/**
+	 * The file for Excel, with exactly what the list shows. Without a filter: everything.
 	 */
 	public static function handle_export() {
 		if ( ! current_user_can( self::CAP ) ) {
@@ -328,85 +730,8 @@ class DFV_Admin_List {
 		header( 'Content-Disposition: attachment; filename=form-vault-' . wp_date( 'Ymd-His' ) . '.csv' );
 
 		$out = fopen( 'php://output', 'w' );
-		self::write_csv( $out, $rows );
+		DFV_CSV::write( $out, $rows );
 		fclose( $out ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- streaming CSV.
 		exit;
-	}
-
-	/**
-	 * The whole CSV. It starts with the mark for UTF-8, without it Excel shows Chinese names as nonsense.
-	 *
-	 * @param resource $out  Output.
-	 * @param array[]  $rows Submissions.
-	 */
-	public static function write_csv( $out, array $rows ) {
-		fwrite( $out, "\xEF\xBB\xBF" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- streaming CSV.
-		self::csv_line(
-			$out,
-			array( 'id', 'submitted_at_gmt', 'status', 'is_spam', 'source', 'form_id', 'form_name', 'page_id', 'page_title', 'page_url', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'landing_page', 'referrer', 'device', 'ip', 'fields_json', 'submitted_at_local' ) // Appended last so 1.1.0 column positions hold.
-		);
-		$names = DFV_Store::form_names();
-		foreach ( $rows as $row ) {
-			self::csv_line(
-				$out,
-				array_map(
-					array( __CLASS__, 'csv_safe' ),
-					array(
-						$row['id'],
-						$row['submitted_at'],
-						$row['status'],
-						$row['is_spam'],
-						$row['source'],
-						$row['form_id'],
-						DFV_Store::form_label( $row, $names ),
-						$row['page_id'],
-						$row['page_title'],
-						$row['page_url'],
-						$row['utm_source'],
-						$row['utm_medium'],
-						$row['utm_campaign'],
-						$row['utm_term'],
-						$row['utm_content'],
-						$row['landing_page'],
-						$row['referrer'],
-						$row['device'],
-						$row['ip'],
-						wp_json_encode( $row['fields'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ),
-						DFV_Store::local_time( $row['submitted_at'], 'Y-m-d H:i:s' ), // Site timezone.
-					)
-				)
-			);
-		}
-	}
-
-	/**
-	 * One line of the CSV.
-	 *
-	 * Without an escape character: with the usual one (a backslash) PHP leaves a quote after a backslash as it is, and
-	 * the JSON of the fields is full of these. A visitor could end the cell with it and start a new one with a formula.
-	 *
-	 * @param resource $out  Output.
-	 * @param array    $line Cells.
-	 */
-	public static function csv_line( $out, array $line ) {
-		fputcsv( $out, $line, ',', '"', '' );
-	}
-
-	/**
-	 * Neutralise CSV formula injection: submission values are visitor-supplied,
-	 * and a leading = + - @ (or tab/CR) makes Excel/Sheets execute the cell as
-	 * a formula. Prefix a single quote so the cell stays literal text.
-	 *
-	 * @param mixed $value Cell value.
-	 * @return mixed
-	 */
-	public static function csv_safe( $value ) {
-		if ( ! is_string( $value ) || '' === $value ) {
-			return $value;
-		}
-		if ( in_array( $value[0], array( '=', '+', '-', '@', "\t", "\r", "\n" ), true ) ) {
-			return "'" . $value;
-		}
-		return $value;
 	}
 }
