@@ -390,6 +390,44 @@ class DFV_Store {
 	}
 
 	/**
+	 * The marks of all entries that the import copied.
+	 *
+	 * @return array Mark => true.
+	 */
+	public static function legacy_refs() {
+		global $wpdb;
+		$table = DFV_Install::table_name();
+		$out   = array();
+		$last  = 0;
+		do {
+			$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, fields FROM {$table} WHERE source = 'legacy' AND id > %d ORDER BY id ASC LIMIT 1000", $last ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+			foreach ( $rows as $row ) {
+				$last   = (int) $row['id'];
+				$fields = json_decode( (string) $row['fields'], true );
+				if ( ! empty( $fields['_legacy_ref'] ) ) {
+					$out[ (string) $fields['_legacy_ref'] ] = true;
+				}
+			}
+		} while ( count( $rows ) === 1000 );
+		return $out;
+	}
+
+	/**
+	 * Submissions that came in live between two moments, spam and tests too.
+	 *
+	 * @param string $from  GMT 'Y-m-d H:i:s'.
+	 * @param string $to    GMT 'Y-m-d H:i:s'.
+	 * @param int    $extra Seconds to add on both sides.
+	 * @return array[] submitted_at, fields.
+	 */
+	public static function live_between( $from, $to, $extra ) {
+		global $wpdb;
+		$table = DFV_Install::table_name();
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT submitted_at, fields FROM {$table} WHERE source <> 'legacy' AND submitted_at >= %s AND submitted_at <= %s", gmdate( 'Y-m-d H:i:s', self::unix( $from ) - $extra ), gmdate( 'Y-m-d H:i:s', self::unix( $to ) + $extra ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		return array_map( array( __CLASS__, 'decode_row' ), (array) $rows );
+	}
+
+	/**
 	 * A stored date as Unix time.
 	 *
 	 * @param mixed $gmt GMT date.

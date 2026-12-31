@@ -3,10 +3,11 @@
  * First-activation onboarding: offer the one-click import.
  *
  * Flow (SPEC 5.1b): on first activation, if old "Divi Contact Form DB" data is
- * detected, an admin notice offers a one-click Import. Running it imports the
- * history (idempotent), then tries to deactivate the old plugin; if that is
- * not possible a clear manual-deactivation notice is shown instead. The old
- * data is always left intact.
+ * detected, an admin notice offers a one-click Import. It copies the history in
+ * pieces, one per page load (the Data & Privacy tab shows how far it is), and
+ * when everything is copied it deactivates the old plugin; if that is not
+ * possible a clear manual-deactivation notice is shown instead. The old data is
+ * always left intact.
  *
  * @package FormVault
  */
@@ -45,25 +46,19 @@ class DFV_Onboarding {
 		if ( is_array( $result ) ) {
 			delete_transient( 'dfv_import_result' );
 
-			$imported = isset( $result['imported'] ) ? (int) $result['imported'] : 0;
-			$skipped  = isset( $result['skipped'] ) ? (int) $result['skipped'] : 0;
-
-			echo '<div class="notice ' . ( $imported > 0 ? 'notice-success' : 'notice-warning' ) . ' is-dismissible"><p><strong>Form Vault:</strong> ';
-			printf(
-				/* translators: 1: imported, 2: already imported, 3: unmappable, 4: failed. */
-				esc_html__( 'Import finished - %1$d imported · %2$d already imported · %3$d unmappable · %4$d insert-failed.', 'form-vault' ),
-				$imported,
-				isset( $result['dup'] ) ? (int) $result['dup'] : 0,
-				isset( $result['unmappable'] ) ? (int) $result['unmappable'] : 0,
-				isset( $result['failed'] ) ? (int) $result['failed'] : 0
-			);
-			if ( 0 === $imported && $skipped > 0 ) {
-				echo ' ' . esc_html__( 'See "Why rows were skipped" under Settings > Data & Privacy > Legacy import.', 'form-vault' );
+			$there = DFV_Import::there( $result );
+			echo '<div class="notice ' . ( '' === $result['error'] && $there === (int) $result['total'] ? 'notice-success' : 'notice-warning' ) . ' is-dismissible"><p><strong>Form Vault:</strong> ';
+			if ( '' !== $result['error'] ) {
+				echo esc_html( $result['error'] ) . '</p></div>';
+				return;
 			}
+			echo esc_html( self::result_text( $result ) );
+			/* translators: %s: number of enquiries. */
+			echo ' ' . esc_html( sprintf( __( 'New now: %s. The old plugin still has its own copy.', 'form-vault' ), number_format_i18n( $result['imported'] ) ) );
 			if ( ! empty( $result['deactivated'] ) ) {
-				echo ' ' . esc_html__( 'The old plugin has been deactivated. Its data was left untouched as a fallback.', 'form-vault' );
-			} elseif ( DFV_Import::legacy_plugin_file() ) {
-				echo ' <strong>' . esc_html__( 'Please deactivate the old "Divi Contact Form DB" plugin manually (Plugins screen) - it could not be deactivated automatically.', 'form-vault' ) . '</strong>';
+				echo ' ' . esc_html__( 'It is switched off now, because Form Vault saves every new enquiry.', 'form-vault' );
+			} elseif ( DFV_Import::legacy_plugin_file() && $there === (int) $result['total'] ) {
+				echo ' <strong>' . esc_html__( 'Please deactivate the old plugin on the Plugins page. It could not be switched off from here.', 'form-vault' ) . '</strong>';
 			}
 			echo '</p></div>';
 			return;
@@ -94,13 +89,7 @@ class DFV_Onboarding {
 		$dismiss_url = wp_nonce_url( admin_url( 'admin-post.php?action=dfv_dismiss_onboarding' ), self::NONCE_ACT );
 
 		echo '<div class="notice notice-info"><p><strong>Form Vault:</strong> ';
-		printf(
-			/* translators: 1: submissions count, 2: storage kind (table/cpt), 3: storage name. */
-			esc_html__( 'Found %1$d submissions from the old "Divi Contact Form DB" plugin (%2$s: %3$s). Import them into the vault? The old data stays untouched and re-running never duplicates.', 'form-vault' ),
-			(int) $src['count'],
-			esc_html( $src['type'] ),
-			esc_html( $src['name'] )
-		);
+		echo esc_html( self::offer_text( $src ) );
 		echo '</p><p>';
 		echo '<a href="' . esc_url( $import_url ) . '" class="button button-primary">' . esc_html__( 'Import now', 'form-vault' ) . '</a> ';
 		echo '<a href="' . esc_url( $dismiss_url ) . '" class="button">' . esc_html__( 'Not now', 'form-vault' ) . '</a>';
@@ -108,7 +97,43 @@ class DFV_Onboarding {
 	}
 
 	/**
-	 * Run the import, then try to deactivate the old plugin.
+	 * What the import will do. Shown before a person presses the button.
+	 *
+	 * @param array $src Descriptor.
+	 * @return string
+	 */
+	public static function offer_text( array $src ) {
+		/* translators: %s: number of enquiries. */
+		$text = sprintf( _n( 'The old plugin for Divi forms has %s enquiry.', 'The old plugin for Divi forms has %s enquiries.', $src['count'], 'form-vault' ), number_format_i18n( $src['count'] ) );
+		$text .= ' ' . __( 'They can be copied into Form Vault, with their date and fields. Nothing is taken away from the old plugin, and pressing again never makes doubles.', 'form-vault' );
+		if ( DFV_Import::legacy_plugin_file() ) {
+			$text .= ' ' . __( 'When all of them are copied, the old plugin is switched off, so that a new enquiry is not saved twice. You can switch it on again.', 'form-vault' );
+		}
+		return $text;
+	}
+
+	/**
+	 * What the import did.
+	 *
+	 * @param array $state State of the import.
+	 * @return string
+	 */
+	public static function result_text( array $state ) {
+		/* translators: 1: number that are in Form Vault, 2: number in the old plugin. */
+		$text = sprintf( __( '%1$s of %2$s old enquiries are in Form Vault.', 'form-vault' ), number_format_i18n( DFV_Import::there( $state ) ), number_format_i18n( $state['total'] ) );
+		if ( $state['unmappable'] ) {
+			/* translators: %s: number of enquiries. */
+			$text .= ' ' . sprintf( __( '%s not copied, because there is no text in them.', 'form-vault' ), number_format_i18n( $state['unmappable'] ) );
+		}
+		if ( $state['failed'] ) {
+			/* translators: %s: number of enquiries. */
+			$text .= ' ' . sprintf( __( '%s not copied, because the database refused them. Please press the button again under Settings > Data & Privacy.', 'form-vault' ), number_format_i18n( $state['failed'] ) );
+		}
+		return $text;
+	}
+
+	/**
+	 * Copy one piece, or the last one, and then switch the old plugin off.
 	 */
 	public static function handle_import() {
 		if ( ! current_user_can( 'manage_options' ) ) {
@@ -116,10 +141,13 @@ class DFV_Onboarding {
 		}
 		check_admin_referer( self::NONCE_ACT );
 
-		$result                = DFV_Import::run();
-		$result['deactivated'] = DFV_Import::deactivate_legacy();
-
+		$result = DFV_Import::run();
 		delete_option( self::PENDING_OPTION );
+		if ( '' === $result['error'] && $result['running'] ) {
+			wp_safe_redirect( admin_url( 'admin.php?page=dfv-settings&tab=data&go=' . wp_create_nonce( self::NONCE_ACT ) . '#dfv_import' ) );
+			exit;
+		}
+		$result['deactivated'] = '' === $result['error'] && $result['total'] === DFV_Import::there( $result ) && DFV_Import::deactivate_legacy(); // Not while something is only in the old plugin.
 
 		// One-shot result for the notice (consumed + deleted on first render).
 		set_transient( 'dfv_import_result', $result, 5 * MINUTE_IN_SECONDS );
@@ -130,7 +158,7 @@ class DFV_Onboarding {
 
 	/**
 	 * Dismiss the onboarding offer. The import stays available from Settings >
-	 * Advanced whenever legacy data is still detected.
+	 * Data & Privacy whenever legacy data is still detected.
 	 */
 	public static function handle_dismiss() {
 		if ( ! current_user_can( 'manage_options' ) ) {

@@ -35,6 +35,8 @@ function fresh() {
 	$GLOBALS['users']   = array();
 	$GLOBALS['inline']  = '';
 	$GLOBALS['transients'] = array();
+	$GLOBALS['meta']    = array();
+	$GLOBALS['locks']   = array();
 	$GLOBALS['screen']  = 'dashboard';
 	$_GET               = array();
 	$_POST              = array();
@@ -122,6 +124,10 @@ function get_site_option( $k, $d = false ) {
 }
 function get_transient( $k ) {
 	return isset( $GLOBALS['transients'][ $k ] ) ? $GLOBALS['transients'][ $k ] : false;
+}
+function set_transient( $k, $v, $time = 0 ) {
+	$GLOBALS['transients'][ $k ] = $v;
+	return true;
 }
 function delete_transient( $k ) {
 	unset( $GLOBALS['transients'][ $k ] );
@@ -225,6 +231,9 @@ function maybe_unserialize( $v ) {
 function get_current_screen() {
 	return (object) array( 'id' => $GLOBALS['screen'] );
 }
+function wp_strip_all_tags( $t ) {
+	return trim( strip_tags( (string) $t ) );
+}
 function wp_kses( $t, $allowed ) {
 	return strip_tags( $t, '<' . implode( '><', array_keys( $allowed ) ) . '>' );
 }
@@ -279,6 +288,20 @@ function get_the_ID() {
 function get_the_title( $id ) {
 	return isset( $GLOBALS['posts'][ $id ] ) ? $GLOBALS['posts'][ $id ][0] : '';
 }
+function get_post( $id ) {
+	$row = $GLOBALS['wpdb']->get_row( 'SELECT * FROM wp_posts WHERE ID = ' . (int) $id );
+	return $row ? (object) $row : null;
+}
+function update_meta_cache( $type, $ids ) {
+	return array();
+}
+function get_post_meta( $id, $key = '', $single = false ) {
+	$all = isset( $GLOBALS['meta'][ $id ] ) ? $GLOBALS['meta'][ $id ] : array();
+	return '' === $key ? array_map( static function ( $v ) { return array( maybe_serialize( $v ) ); }, $all ) : ( isset( $all[ $key ] ) ? $all[ $key ] : '' );
+}
+function maybe_serialize( $v ) {
+	return is_array( $v ) ? serialize( $v ) : (string) $v;
+}
 function is_post_publicly_viewable( $id ) {
 	return isset( $GLOBALS['posts'][ $id ] ) && 'publish' === $GLOBALS['posts'][ $id ][1];
 }
@@ -308,6 +331,9 @@ function wp_get_theme() {
 // Plugins.
 function plugin_basename( $f ) {
 	return ltrim( str_replace( str_replace( '\\', '/', WP_PLUGIN_DIR ), '', str_replace( '\\', '/', $f ) ), '/' );
+}
+function deactivate_plugins( $file ) {
+	update_option( 'active_plugins', array_values( array_diff( get_option( 'active_plugins', array() ), array( $file ) ) ) );
 }
 function plugin_dir_path( $f ) {
 	return dirname( $f ) . '/';
@@ -339,6 +365,12 @@ function check_admin_referer( $action, $name = '_wpnonce' ) {
 		throw new WP_Stop( 'nonce' );
 	}
 }
+function wp_verify_nonce( $nonce, $action ) {
+	return $nonce === 'nonce-' . $action ? 1 : false;
+}
+function wp_create_nonce( $action ) {
+	return 'nonce-' . $action;
+}
 function wp_nonce_url( $u, $a ) {
 	return $u . '&_wpnonce=nonce-' . $a;
 }
@@ -365,6 +397,7 @@ function wipe( $dir ) {
 is_dir( ABSPATH . 'wp-admin/includes' ) || mkdir( ABSPATH . 'wp-admin/includes', 0777, true );
 file_put_contents( ABSPATH . 'wp-admin/includes/upgrade.php', '<?php function dbDelta( $sql ) { global $wpdb; $wpdb->query( str_replace( "CREATE TABLE", "CREATE TABLE IF NOT EXISTS", $sql ) ); }' );
 file_put_contents( ABSPATH . 'wp-admin/includes/class-wp-list-table.php', '<?php class WP_List_Table { public $items; protected $_args; protected $_column_headers; public function __construct( $a ) { $this->_args = $a; } public function get_pagenum() { return 1; } public function set_pagination_args( $a ) {} public function row_actions( $a ) { return implode( " | ", $a ); } }' );
+file_put_contents( ABSPATH . 'wp-admin/includes/class-wp-upgrader.php', '<?php class WP_Upgrader { public static function create_lock( $name, $time = null ) { if ( isset( $GLOBALS["locks"][ $name ] ) && $GLOBALS["locks"][ $name ] > time() - $time ) { return false; } $GLOBALS["locks"][ $name ] = time(); return true; } public static function release_lock( $name ) { unset( $GLOBALS["locks"][ $name ] ); return true; } }' );
 register_shutdown_function( static function () {
 	wipe( rtrim( ABSPATH, '/' ) );
 } );
@@ -385,7 +418,7 @@ class WPDB_On_SQLite {
 	public function __construct() {
 		$this->db = new PDO( 'sqlite::memory:' );
 		$this->db->setAttribute( PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION );
-		$this->db->exec( 'CREATE TABLE wp_posts ( ID INTEGER PRIMARY KEY, post_type TEXT )' );
+		$this->db->exec( 'CREATE TABLE wp_posts ( ID INTEGER PRIMARY KEY, post_type TEXT, post_status TEXT, post_title TEXT, post_content TEXT DEFAULT \'\', post_excerpt TEXT DEFAULT \'\', post_parent INTEGER DEFAULT 0, post_date TEXT, post_date_gmt TEXT )' );
 	}
 	public function suppress_errors( $on = true ) {
 		$was                   = $this->suppress_errors;

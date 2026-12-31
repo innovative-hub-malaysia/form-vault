@@ -139,11 +139,6 @@ group( 'List', static function () {
 	same( 'filter for tests', 0, count( DFV_Store::query( DFV_Admin_List::current_filters() ) ) );
 } );
 
-/** Day in Kuala Lumpur, some days from now. */
-function wp_date_kl( $days ) {
-	return ( new DateTimeImmutable( "+$days days", wp_timezone() ) )->format( 'Y-m-d' );
-}
-
 group( 'Settings', static function () {
 	$GLOBALS['user']['caps'] = array( 'manage_options' );
 	lead( array( 'a' => 'b' ) );

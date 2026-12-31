@@ -337,31 +337,29 @@ class DFV_Settings_Page {
 			$src = DFV_Import::detect();
 			if ( $src ) {
 				self::divider();
-				echo '<h2>' . esc_html__( 'Legacy import', 'form-vault' ) . '</h2>';
+				echo '<h2 id="dfv_import">' . esc_html__( 'Import from the old plugin', 'form-vault' ) . '</h2>';
 				$state = DFV_Import::state();
 				$url   = wp_nonce_url( admin_url( 'admin-post.php?action=dfv_run_import' ), DFV_Onboarding::NONCE_ACT );
-				printf(
-					/* translators: 1: submissions count, 2: storage kind, 3: storage name. */
-					'<p>' . esc_html__( 'Old "Divi Contact Form DB" data detected: %1$d submissions (%2$s: %3$s).', 'form-vault' ) . '</p>',
-					(int) $src['count'],
-					esc_html( $src['type'] ),
-					esc_html( $src['name'] )
-				);
-				if ( ! empty( $state['done'] ) ) {
-					printf(
-						/* translators: 1: imported, 2: already imported, 3: unmappable, 4: failed. */
-						'<p>' . esc_html__( 'Last run: %1$d imported · %2$d already imported · %3$d unmappable · %4$d insert-failed. Re-running never duplicates.', 'form-vault' ) . '</p>',
-						(int) $state['imported'],
-						(int) $state['dup'],
-						(int) $state['unmappable'],
-						(int) $state['failed']
-					);
+				if ( $state['running'] ) {
+					/* translators: 1: number so far, 2: number of all. */
+					echo '<p><strong>' . esc_html( sprintf( __( 'Copying: %1$s of %2$s.', 'form-vault' ), number_format_i18n( $state['total'] ), number_format_i18n( $src['count'] ) ) ) . '</strong> ' . esc_html__( 'Please keep this page open. If you close it, you can go on later with the button.', 'form-vault' ) . '</p>';
+				} else {
+					echo '<p>' . esc_html( DFV_Onboarding::offer_text( $src ) ) . '</p>';
+				}
+				$trash = DFV_Import::in_trash( $src );
+				if ( $trash ) {
+					/* translators: %s: number of enquiries. */
+					echo '<p>' . esc_html( sprintf( __( 'In the trash of the old plugin, not copied: %s.', 'form-vault' ), number_format_i18n( $trash ) ) ) . '</p>';
+				}
+				if ( $state['total'] && $state['last_run'] ) { // Version 1 saved no total.
+					/* translators: 1: date and time, 2: result. */
+					echo '<p>' . esc_html( sprintf( __( 'Last import, %1$s: %2$s', 'form-vault' ), DFV_Store::local_time( $state['last_run'] ), DFV_Onboarding::result_text( $state ) ) ) . '</p>';
 				}
 				// Skip diagnostics: show what the unmappable rows actually
 				// contain, so the schema can be mapped instead of re-guessed.
 				if ( ! empty( $state['diag'] ) && is_array( $state['diag'] ) ) {
 					echo '<div style="background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:10px 14px;max-width:760px;font-family:Consolas,monospace;font-size:12px">';
-					echo '<p style="margin:0 0 6px;font-family:inherit"><strong>' . esc_html__( 'Why rows were skipped (share this with the developer):', 'form-vault' ) . '</strong></p>';
+					echo '<p style="margin:0 0 6px;font-family:inherit"><strong>' . esc_html__( 'Why some were not copied (for the developer):', 'form-vault' ) . '</strong></p>';
 					foreach ( $state['diag'] as $d ) {
 						if ( ! is_array( $d ) ) {
 							continue;
@@ -389,7 +387,10 @@ class DFV_Settings_Page {
 					}
 					echo '</div>';
 				}
-				echo '<p><a href="' . esc_url( $url ) . '" class="button">' . esc_html__( 'Run import', 'form-vault' ) . '</a></p>';
+				echo '<p><a id="dfv_import_go" href="' . esc_url( $url ) . '" class="button">' . ( $state['running'] ? esc_html__( 'Continue', 'form-vault' ) : esc_html__( 'Copy the enquiries', 'form-vault' ) ) . '</a></p>';
+				if ( $state['running'] && isset( $_GET['go'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['go'] ) ), DFV_Onboarding::NONCE_ACT ) ) {
+					echo '<script>location.replace( document.getElementById( "dfv_import_go" ).href );</script>'; // The next piece of an import that a person started.
+				}
 			}
 		}
 	}
@@ -550,7 +551,7 @@ class DFV_Settings_Page {
 					),
 					array(
 						__( 'Where is the old "Divi Contact Form DB" data?', 'form-vault' ),
-						__( 'If that plugin was on the site before, a one-click import was offered on first activation and is still available under Legacy import on the Data & Privacy tab while the old table exists.', 'form-vault' ),
+						__( 'If that plugin was on the site before, its enquiries can be copied into Form Vault with one button: Settings > Data & Privacy > Import from the old plugin. The old plugin keeps its own copy, and pressing the button again never makes doubles. But a copied lead that you deleted in Form Vault comes back when you press again, as long as the old plugin still has it. Old enquiries follow "Keep leads for" like all others: those that are too old are deleted, but not in the first 30 days, and a notice says how many and when.', 'form-vault' ),
 					),
 					array(
 						__( 'Who do I contact?', 'form-vault' ),

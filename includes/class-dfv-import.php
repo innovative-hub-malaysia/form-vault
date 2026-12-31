@@ -48,6 +48,12 @@ class DFV_Import {
 	 */
 	const STATE_OPTION = 'dfv_import_state';
 
+	/** Entries per page load. */
+	const PIECE = 200;
+
+	/** Seconds between two copies of the same enquiry, at most. Sending the email can take a while. */
+	const SAME_TIME = 300;
+
 	/**
 	 * CPT slugs known/plausible for the old plugin family.
 	 *   - `divi_cf_db`          : the premium "Divi Contact Form DB"
@@ -73,22 +79,31 @@ class DFV_Import {
 	/**
 	 * Current import state.
 	 *
-	 * @return array { done: bool, imported: int, skipped: int, last_run: string }
+	 * @return array See blank().
 	 */
 	public static function state() {
 		$state = get_option( self::STATE_OPTION, array() );
-		return wp_parse_args(
-			is_array( $state ) ? $state : array(),
-			array(
-				'done'       => false,
-				'imported'   => 0,
-				'skipped'    => 0,
-				'dup'        => 0,
-				'unmappable' => 0,
-				'failed'     => 0,
-				'last_run'   => '',
-				'diag'       => array(),
-			)
+		return wp_parse_args( is_array( $state ) ? $state : array(), self::blank() );
+	}
+
+	/**
+	 * State before the first piece.
+	 *
+	 * @return array
+	 */
+	protected static function blank() {
+		return array(
+			'done'       => false, // Did an import reach the end, at any time?
+			'running'    => false, // Are there pieces left?
+			'name'       => '',
+			'last'       => 0, // Where the next piece starts.
+			'total'      => 0, // Entries that were looked at.
+			'imported'   => 0,
+			'dup'        => 0, // In Form Vault before.
+			'unmappable' => 0, // No text in it.
+			'failed'     => 0, // The database refused it.
+			'last_run'   => '',
+			'diag'       => array(),
 		);
 	}
 
@@ -114,7 +129,7 @@ class DFV_Import {
 		// Pattern 1: a CPT. Pick the candidate with the most rows.
 		$best = null;
 		foreach ( self::$cpt_candidates as $cpt ) {
-			$count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s", $cpt ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_status NOT IN ( 'trash', 'auto-draft' )", $cpt ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			if ( $count > 0 && ( null === $best || $count > $best['count'] ) ) {
 				$best = array(
 					'type'  => 'cpt',
@@ -159,64 +174,75 @@ class DFV_Import {
 	protected static function count_source( array $src ) {
 		global $wpdb;
 		if ( 'cpt' === $src['type'] ) {
-			return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s", $src['name'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_status NOT IN ( 'trash', 'auto-draft' )", $src['name'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		}
 		$table = preg_replace( '/[^A-Za-z0-9_]/', '', (string) $src['name'] );
 		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}`" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 	}
 
 	/**
-	 * Run the import. Idempotent - re-running skips already-imported refs.
+	 * Copy the next piece. A person starts it, and the page goes on by itself until all pieces are done.
 	 *
-	 * @return array { imported: int, skipped: int, total: int, error: string }
+	 * @return array State (see state()), and `error` when nothing could be done.
 	 */
 	public static function run() {
 		$src = self::detect();
 		if ( ! $src ) {
-			return array(
-				'imported' => 0,
-				'skipped'  => 0,
-				'total'    => 0,
-				'error'    => __( 'No old "Divi Contact Form DB" data was detected.', 'form-vault' ),
-			);
+			delete_option( self::STATE_OPTION );
+			return array( 'error' => __( 'No enquiries of the old plugin were found.', 'form-vault' ) ) + self::state();
 		}
 
+		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+		if ( ! WP_Upgrader::create_lock( 'dfv_import', 5 * MINUTE_IN_SECONDS ) ) {
+			return array( 'error' => __( 'The import is already running in another window. Please wait a few minutes.', 'form-vault' ) ) + self::state();
+		}
 		if ( function_exists( 'set_time_limit' ) ) {
 			@set_time_limit( 300 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- best effort on shared hosting.
 		}
+		try {
+			$state = self::piece( $src );
+		} finally {
+			WP_Upgrader::release_lock( 'dfv_import' );
+		}
+		return array( 'error' => '' ) + $state;
+	}
 
-		// Refs already imported (idempotency set).
-		$existing = array();
-		foreach ( DFV_Store::query( array( 'source' => self::SOURCE_KEY ) ) as $row ) {
-			if ( ! empty( $row['fields']['_legacy_ref'] ) ) {
-				$existing[ (string) $row['fields']['_legacy_ref'] ] = true;
-			}
+	/**
+	 * One piece. Every entry gets a mark (`_legacy_ref`), and one with a mark that is there already is not copied again.
+	 *
+	 * @param array $src Descriptor.
+	 * @return array State.
+	 */
+	protected static function piece( array $src ) {
+		global $wpdb;
+		$name  = $src['type'] . ':' . $src['name'];
+		$state = self::state();
+		if ( ! $state['running'] || $name !== $state['name'] ) {
+			$state = array(
+				'running' => true,
+				'name'    => $name,
+			) + self::blank();
 		}
 
-		$rows = ( 'cpt' === $src['type'] ) ? self::read_cpt_rows( $src['name'] ) : self::read_table_rows( $src['name'] );
+		$rows = 'cpt' === $src['type'] ? self::read_cpt_rows( $src['name'], (int) $state['last'] ) : self::read_table_rows( $src['name'], (int) $state['last'] );
+		$have = $rows ? DFV_Store::legacy_refs() : array();
+		$live = $rows ? DFV_Store::live_between( min( array_column( $rows, 'submitted_at' ) ), max( array_column( $rows, 'submitted_at' ) ), self::SAME_TIME ) : array();
 
-		global $wpdb;
-
-		$imported   = 0;
-		$dup        = 0; // Already imported on a previous run.
-		$unmappable = 0; // No readable fields could be harvested.
-		$failed     = 0; // Fields harvested, but the DB insert failed.
-		$diag       = array();
 		foreach ( $rows as $legacy ) {
-			$ref = $src['type'] . ':' . $src['name'] . ':' . $legacy['id'];
-			if ( isset( $existing[ $ref ] ) ) {
-				$dup++;
+			$ref           = $name . ':' . $legacy['id'];
+			$state['last'] = 'cpt' === $src['type'] ? (int) $legacy['id'] : $state['last'] + 1;
+			$state['total']++;
+			if ( isset( $have[ $ref ] ) || ( $legacy['fields'] && self::saved_live( $legacy, $live ) ) ) {
+				$state['dup']++;
 				continue;
 			}
 			if ( empty( $legacy['fields'] ) ) {
 				// Could not map this row confidently - skip, never guess. But
 				// SHOW why: the diagnostic makes the unknown schema visible in
 				// the admin so the mapping can be pinned instead of re-guessed.
-				$unmappable++;
-				if ( count( $diag ) < 3 && 'cpt' === $src['type'] ) {
-					$d           = self::diagnose_post( (int) $legacy['id'] );
-					$d['reason'] = 'no readable fields';
-					$diag[]      = $d;
+				$state['unmappable']++;
+				if ( count( $state['diag'] ) < 3 && 'cpt' === $src['type'] ) {
+					$state['diag'][] = array( 'reason' => 'no readable fields' ) + self::diagnose_post( (int) $legacy['id'] );
 				}
 				continue;
 			}
@@ -233,6 +259,7 @@ class DFV_Import {
 					'page_url'     => $legacy['page_url'],
 					'page_title'   => ! empty( $legacy['page_title'] ) ? $legacy['page_title'] : ( $legacy['page_id'] ? get_the_title( $legacy['page_id'] ) : '' ),
 					'fields'       => $fields,
+					'user_id'      => isset( $legacy['user_id'] ) ? $legacy['user_id'] : 0,
 					'status'       => 'read', // Historical rows arrive read, not as new leads.
 					'submitted_at' => $legacy['submitted_at'],
 					// No attribution / device / IP: the old plugin never captured them.
@@ -240,60 +267,127 @@ class DFV_Import {
 			);
 
 			if ( false === $id ) {
-				$failed++;
-				if ( count( $diag ) < 3 ) {
-					$diag[] = array(
+				$state['failed']++;
+				if ( count( $state['diag'] ) < 3 ) {
+					$state['diag'][] = array(
 						'id'     => (int) $legacy['id'],
 						'reason' => 'insert failed: ' . ( $wpdb->last_error ? $wpdb->last_error : '(no DB error reported)' ),
 					);
 				}
 			} else {
-				$imported++;
+				$state['imported']++;
+				$new = true;
 			}
 		}
 
-		if ( $imported ) {
+		if ( ! empty( $new ) ) {
 			DFV_Cleanup::wait(); // Some may be older than the time that leads are kept. Show the notice now, not after the next clean-up.
 		}
+		if ( count( $rows ) < self::PIECE ) {
+			$state['running']  = false;
+			$state['done']     = true;
+			$state['last_run'] = current_time( 'mysql', true );
+		}
+		update_option( self::STATE_OPTION, $state, false );
+		return $state;
+	}
 
-		$state = array(
-			'done'       => true,
-			'imported'   => $imported,
-			'skipped'    => $dup + $unmappable + $failed,
-			'dup'        => $dup,
-			'unmappable' => $unmappable,
-			'failed'     => $failed,
-			'last_run'   => current_time( 'mysql', true ),
-			'diag'       => $diag,
-		);
-		update_option( self::STATE_OPTION, $state );
+	/**
+	 * How many of the entries that were looked at are in Form Vault.
+	 *
+	 * @param array $state State.
+	 * @return int
+	 */
+	public static function there( array $state ) {
+		return (int) $state['imported'] + (int) $state['dup'];
+	}
 
-		return array(
-			'imported'   => $imported,
-			'skipped'    => $dup + $unmappable + $failed,
-			'dup'        => $dup,
-			'unmappable' => $unmappable,
-			'failed'     => $failed,
-			'total'      => count( $rows ),
-			'error'      => '',
+	/**
+	 * Did Form Vault save this entry itself? When both plugins are on, both save the same enquiry within seconds.
+	 *
+	 * @param array   $legacy Entry of the old plugin.
+	 * @param array[] $live   Submissions that came in live around that time.
+	 * @return bool True only when every text of the entry is in one of them, so nothing gets lost.
+	 */
+	protected static function saved_live( array $legacy, array $live ) {
+		$texts = self::texts( $legacy['fields'] );
+		foreach ( $live as $row ) {
+			if ( $texts && abs( strtotime( $row['submitted_at'] . ' UTC' ) - strtotime( $legacy['submitted_at'] . ' UTC' ) ) <= self::SAME_TIME && ! array_diff( $texts, self::texts( $row['fields'] ) ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * The texts of the fields as Form Vault cleans them, without empty ones. "-" is what the old plugin wrote for a field
+	 * that was not sent.
+	 *
+	 * @param array $fields Fields.
+	 * @return string[]
+	 */
+	protected static function texts( array $fields ) {
+		$out = array();
+		foreach ( $fields as $key => $value ) {
+			$text = trim( (string) preg_replace( '/\s+/u', ' ', sanitize_textarea_field( is_array( $value ) ? implode( ', ', $value ) : (string) $value ) ) );
+			if ( '_' !== substr( (string) $key, 0, 1 ) && '' !== $text && '-' !== $text ) {
+				$out[] = $text;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * The next entries of the old plugin. Not through WP_Query: the post type is unknown when the old plugin is off. What
+	 * a person put in the trash stays there.
+	 *
+	 * @param string $cpt   Post type.
+	 * @param int    $after Last ID that was looked at.
+	 * @return object[]
+	 */
+	protected static function posts( $cpt, $after ) {
+		global $wpdb;
+		$posts = $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_title, post_content, post_excerpt, post_parent, post_date, post_date_gmt FROM {$wpdb->posts} WHERE post_type = %s AND post_status NOT IN ( 'trash', 'auto-draft' ) AND ID > %d ORDER BY ID ASC LIMIT %d", $cpt, $after, self::PIECE ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		update_meta_cache( 'post', array_column( (array) $posts, 'ID' ) );
+		return array_map(
+			static function ( $post ) {
+				$post['ID'] = (int) $post['ID'];
+				return (object) $post;
+			},
+			(array) $posts
 		);
+	}
+
+	/**
+	 * When the entry was saved, GMT.
+	 *
+	 * @param object $post Post.
+	 * @return string
+	 */
+	protected static function post_time( $post ) {
+		return $post->post_date_gmt && '0000-00-00 00:00:00' !== $post->post_date_gmt ? $post->post_date_gmt : get_gmt_from_date( $post->post_date );
+	}
+
+	/**
+	 * How many entries are in the trash of the old plugin. They are not copied.
+	 *
+	 * @param array $src Descriptor.
+	 * @return int
+	 */
+	public static function in_trash( array $src ) {
+		global $wpdb;
+		return 'cpt' === $src['type'] ? (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_status = 'trash'", $src['name'] ) ) : 0; // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 	}
 
 	/**
 	 * Read "Contact Form DB Divi" (`lwp_form_submission`) rows - the VERIFIED
 	 * shape, mapped exactly (see the header note).
 	 *
+	 * @param int $after Last post ID that was looked at.
 	 * @return array[]
 	 */
-	protected static function read_lwp_rows() {
-		$posts = get_posts(
-			array(
-				'post_type'        => 'lwp_form_submission',
-				'post_status'      => array_keys( get_post_stati() ), // Explicit all-stati: 'any' skips exclude_from_search statuses.
-				'numberposts'      => -1,
-				'suppress_filters' => true,
-			)
-		);
+	protected static function read_lwp_rows( $after ) {
+		$posts = self::posts( 'lwp_form_submission', $after );
 
 		$rows = array();
 		foreach ( $posts as $post ) {
@@ -341,7 +435,7 @@ class DFV_Import {
 				$submitted = get_gmt_from_date( (string) $details['date_submitted'] );
 			}
 			if ( ! $submitted ) {
-				$submitted = ( $post->post_date_gmt && '0000-00-00 00:00:00' !== $post->post_date_gmt ) ? $post->post_date_gmt : $post->post_date;
+				$submitted = self::post_time( $post );
 			}
 
 			$rows[] = array(
@@ -365,21 +459,19 @@ class DFV_Import {
 	 *   - data            : JSON LIST of { label, value } (nested string, may be slashed)
 	 *   - extra           : JSON { submitted_on (page title), submitted_on_id (page id), ... }
 	 *   - fields_original : field definitions - no lead value, skipped
-	 *   - post            : raw POST dump incl. tokens - noise, skipped
+	 *   - post            : raw POST dump incl. tokens - only read when data is empty
+	 * In version 1.9.1 (its code was read on 2026-12-31) the whole record is a
+	 * plain array, not JSON, and `data` is empty when a label has a quotation
+	 * mark in it. The values are in `post` then.
+	 *
 	 * Siblings `sb_divi_cfd_read` (flag) / `sb_divi_cfd_email` (email copy,
 	 * used as last-resort fallback). Submission time = post_date_gmt.
 	 *
+	 * @param int $after Last post ID that was looked at.
 	 * @return array[]
 	 */
-	protected static function read_sb_rows() {
-		$posts = get_posts(
-			array(
-				'post_type'        => 'divi_cf_db',
-				'post_status'      => array_keys( get_post_stati() ),
-				'numberposts'      => -1,
-				'suppress_filters' => true,
-			)
-		);
+	protected static function read_sb_rows( $after ) {
+		$posts = self::posts( 'divi_cf_db', $after );
 
 		$rows = array();
 		foreach ( $posts as $post ) {
@@ -389,9 +481,21 @@ class DFV_Import {
 			// The fields live in wrap.data - itself a nested JSON string.
 			$fields = array();
 			if ( isset( $wrap['data'] ) ) {
-				$fields = is_array( $wrap['data'] )
-					? self::decode_blob( (string) wp_json_encode( $wrap['data'] ) )
-					: self::decode_blob( (string) $wrap['data'] );
+				$data = self::to_array( $wrap['data'] );
+				foreach ( $data as $key => $field ) {
+					$has             = is_array( $field ) && array_key_exists( 'value', $field );
+					$label           = $has ? ( isset( $field['label'] ) && is_scalar( $field['label'] ) ? (string) $field['label'] : '' ) : (string) $key;
+					$value           = $has ? $field['value'] : $field;
+					$name            = DFV_Capture::field_key( self::label_key( $label ), $fields );
+					$fields[ $name ] = is_array( $value ) ? wp_json_encode( $value ) : (string) $value;
+				}
+			}
+			if ( empty( $fields ) && isset( $wrap['post'] ) ) {
+				foreach ( self::to_array( $wrap['post'] ) as $key => $value ) {
+					if ( is_scalar( $value ) && '' !== trim( (string) $value ) && preg_match( '/^et_pb_contact_(?!et_number_|captcha_|email_fields_|email_hidden_fields_)(.+)_\d+$/', $key, $m ) ) {
+						$fields[ DFV_Capture::field_key( $m[1], $fields ) ] = (string) $value;
+					}
+				}
 			}
 
 			// Last resort: never lose the lead entirely - the email sibling
@@ -420,10 +524,23 @@ class DFV_Import {
 				'page_id'      => $page_id,
 				'page_title'   => $page_title,
 				'page_url'     => $page_id ? (string) get_permalink( $page_id ) : '',
-				'submitted_at' => ( $post->post_date_gmt && '0000-00-00 00:00:00' !== $post->post_date_gmt ) ? $post->post_date_gmt : $post->post_date,
+				'user_id'      => ! empty( $extra['submitted_by_id'] ) ? absint( $extra['submitted_by_id'] ) : 0,
+				'submitted_at' => self::post_time( $post ),
 			);
 		}
 		return $rows;
+	}
+
+	/**
+	 * Name of a field from its label, as sanitize_title() makes it for the live leads of Divi, but with the letters of
+	 * other languages.
+	 *
+	 * @param string $label Label.
+	 * @return string
+	 */
+	protected static function label_key( $label ) {
+		$key = preg_replace( '/[^\p{L}\p{M}\p{N}_\s-]+/u', '', str_replace( '.', '-', $label ) );
+		return trim( (string) preg_replace( '/[\s-]+/u', '-', (string) $key ), '-' );
 	}
 
 	/**
@@ -469,24 +586,18 @@ class DFV_Import {
 	 *     fields as fallbacks. Unmatched meta is never dropped - it simply
 	 *     stays visible as a field, so no lead data is lost.
 	 *
-	 * @param string $cpt Post type.
+	 * @param string $cpt   Post type.
+	 * @param int    $after Last post ID that was looked at.
 	 * @return array[]
 	 */
-	protected static function read_cpt_rows( $cpt ) {
+	protected static function read_cpt_rows( $cpt, $after ) {
 		if ( 'lwp_form_submission' === $cpt ) {
-			return self::read_lwp_rows();
+			return self::read_lwp_rows( $after );
 		}
 		if ( 'divi_cf_db' === $cpt ) {
-			return self::read_sb_rows();
+			return self::read_sb_rows( $after );
 		}
-		$posts = get_posts(
-			array(
-				'post_type'        => $cpt,
-				'post_status'      => array_keys( get_post_stati() ), // Explicit all-stati: 'any' skips exclude_from_search statuses.
-				'numberposts'      => -1,
-				'suppress_filters' => true,
-			)
-		);
+		$posts = self::posts( $cpt, $after );
 
 		$rows = array();
 		foreach ( $posts as $post ) {
@@ -553,7 +664,7 @@ class DFV_Import {
 			}
 
 			if ( '' === $date ) {
-				$date = ( $post->post_date_gmt && '0000-00-00 00:00:00' !== $post->post_date_gmt ) ? $post->post_date_gmt : $post->post_date;
+				$date = self::post_time( $post );
 			}
 			if ( ! $page_id && $post->post_parent ) {
 				$page_id = (int) $post->post_parent;
@@ -583,9 +694,10 @@ class DFV_Import {
 	 * else from all remaining scalar columns; form/page from name-alike columns.
 	 *
 	 * @param string $table Table name (from SHOW TABLES).
+	 * @param int    $after Rows that were looked at.
 	 * @return array[]
 	 */
-	protected static function read_table_rows( $table ) {
+	protected static function read_table_rows( $table, $after ) {
 		global $wpdb;
 
 		$table   = preg_replace( '/[^A-Za-z0-9_]/', '', (string) $table );
@@ -619,7 +731,7 @@ class DFV_Import {
 			return array(); // No stable per-row ref => no idempotency => refuse.
 		}
 
-		$raw = $wpdb->get_results( "SELECT * FROM `{$table}`", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$raw = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM `{$table}` ORDER BY `{$id_col}` ASC LIMIT %d OFFSET %d", self::PIECE, $after ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 
 		$rows = array();
 		foreach ( (array) $raw as $r ) {
@@ -758,7 +870,7 @@ class DFV_Import {
 	public static function legacy_plugin_file() {
 		$active = (array) get_option( 'active_plugins', array() );
 		foreach ( $active as $file ) {
-			$slug = strtolower( (string) $file );
+			$slug = str_replace( '_', '-', strtolower( (string) $file ) ); // One of them has the folder sb_divi_contact_form_db.
 			// 'contact-form-db-divi' = the verified wp.org plugin; the rest
 			// cover name variants of the same family.
 			if ( false !== strpos( $slug, 'contact-form-db-divi' ) || false !== strpos( $slug, 'divi-contact-form-db' ) || false !== strpos( $slug, 'divi-contact-db' ) || false !== strpos( $slug, 'divi-cfdb' ) ) {

@@ -53,11 +53,6 @@ function choose( $years ) {
 	shown( array( 'DFV_Settings_Page', 'handle_save' ) );
 }
 
-/** Whole days until the first deletion. */
-function wait_days() {
-	return (int) round( ( DFV_Cleanup::start() - time() ) / DAY_IN_SECONDS );
-}
-
 group( 'New website', static function () {
 	settings( null );
 	DFV_Settings::maybe_seed_defaults();

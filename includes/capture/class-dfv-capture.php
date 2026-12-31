@@ -167,7 +167,7 @@ class DFV_Capture {
 	 * @param array $taken Fields so far.
 	 * @return string
 	 */
-	protected static function field_key( $name, array $taken ) {
+	public static function field_key( $name, array $taken ) {
 		$key = strtr( (string) $name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz' );
 		$key = (string) preg_replace( '/[^\p{L}\p{M}\p{N}_\-]/u', '', $key );
 		$key = '' === $key ? 'field' : mb_substr( $key, 0, 200, 'UTF-8' );
