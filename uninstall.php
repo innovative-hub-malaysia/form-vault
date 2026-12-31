@@ -36,7 +36,7 @@ if ( ! $dfv_should_purge ) {
 	return;
 }
 
-// Drop our custom table.
+// Drop our custom table. The files of visitors in the folder of an old plugin stay: they are not ours, and the setting says so.
 if ( ! class_exists( 'DFV_Install', false ) ) {
 	require_once __DIR__ . '/includes/class-dfv-install.php';
 }
@@ -55,6 +55,8 @@ delete_option( 'dfv_onboarding_pending' );
 delete_option( 'dfv_saving_since' );
 delete_option( 'dfv_delete_plan' );
 delete_option( 'dfv_cleanup_log' );
+delete_option( 'dfv_files_left' );
+delete_option( 'dfv_files_log' );
 delete_option( 'form_vault_home' );
 wp_clear_scheduled_hook( 'dfv_cleanup' );
 delete_transient( 'dfv_import_result' );

@@ -65,14 +65,18 @@ $there = static function () use ( $sh, $box ) {
 	}
 	return $out;
 };
-/** Is the file .sig of the new repository good for the zip that is there, and has the old repository none? */
+/** Are both files .sig in the new repository, each good for the zip that is there, and has the old repository none? */
 $signed = static function () use ( $box, $pair ) {
-	$zip = glob( "$box/github/form-vault/assets/*.zip" );
-	$sig = glob( "$box/github/*/assets/*.sig" );
-	if ( ! $zip || array( "$zip[0].sig" ) !== $sig || ! preg_match( '~-([\d.]+)\.zip$~', $zip[0], $m ) ) {
-		return false;
+	$good = array();
+	foreach ( array( 'divi-form-vault', 'form-vault' ) as $slug ) {
+		$zip = glob( "$box/github/$slug/assets/$slug-*.zip" );
+		$sig = $zip ? "$box/github/form-vault/assets/" . basename( $zip[0] ) . '.sig' : '';
+		if ( ! is_file( $sig ) || ! preg_match( '~-([\d.]+)\.zip$~', $zip[0], $m ) || ! sodium_crypto_sign_verify_detached( base64_decode( file_get_contents( $sig ) ), "$slug release\n$m[1]\n" . hash_file( 'sha256', $zip[0] ), sodium_crypto_sign_publickey( $pair ) ) ) {
+			return false;
+		}
+		$good[] = $sig;
 	}
-	return sodium_crypto_sign_verify_detached( base64_decode( file_get_contents( $sig[0] ) ), "form-vault release\n$m[1]\n" . hash_file( 'sha256', $zip[0] ), sodium_crypto_sign_publickey( $pair ) );
+	return glob( "$box/github/*/assets/*.sig" ) === $good;
 };
 $log = static function () use ( $box ) {
 	$t = is_file( "$box/github/log" ) ? file( "$box/github/log", FILE_IGNORE_NEW_LINES ) : array();
@@ -84,27 +88,42 @@ $all = array( 'form-vault' => array( 1, 'public', 1 ), 'divi-form-vault' => arra
 same( 'publish: a copy of the source code', array( 0, '' ), $new() );
 $r = $publish();
 same( 'publish: one Release in each repository', array( '', $all ), array( $r[0] ? $r[1] : '', $there() ) );
-same( 'the zip of the new repository is signed, the old repository has only its zip', array( true, 1 ), array( $signed(), count( glob( "$box/github/divi-form-vault/assets/*" ) ) ) );
+same( 'both zips are signed in the new repository, the old repository has only its zip', array( true, 1 ), array( $signed(), count( glob( "$box/github/divi-form-vault/assets/*" ) ) ) );
 same( 'the key is not printed', false, strpos( $r[1], $env['GUARDNGIN_SIGNING_KEY'] ) );
 same( 'the new one first', array( 'release create form-vault', 'release create divi-form-vault' ), $log() );
 $r = $publish();
 same( 'again: nothing changes', array( '', $all, array() ), array( $r[0] ? $r[1] : '', $there(), $log() ) );
 
-// A Release from before the signatures, as 2.0.0: it gets one for the zip that is there. A build of the same source has
-// other times in it, so the signature of a new build would be wrong.
-$sig = glob( "$box/github/form-vault/assets/*.sig" )[0];
-unlink( $sig );
-sleep( 2 );
+// Without the signature of the old zip, as 2.2.0.
+$old = glob( "$box/github/form-vault/assets/divi-*.sig" )[0];
+unlink( $old );
 $r = $publish();
-same( 'a Release without a signature gets it', array( '', true, array( 'release upload form-vault' ) ), array( $r[0] ? $r[1] : '', $signed(), $log() ) );
+same( 'a Release without the signature of the old zip gets it', array( '', true, array( 'release upload form-vault' ) ), array( $r[0] ? $r[1] : '', $signed(), $log() ) );
+// A Release from before the signatures, as 2.0.0: it gets them for the zips that are there. A build from before 2.3.0 has
+// other times in it, so the signature of a new build would be wrong.
+$sig = glob( "$box/github/form-vault/assets/form-*.sig" )[0];
+foreach ( array( 'form-vault', 'divi-form-vault' ) as $slug ) {
+	$zip = glob( "$box/github/$slug/assets/$slug-*.zip" )[0];
+	$was = md5_file( $zip );
+	$sh( 'rm -rf again && mkdir again && cd again && unzip -q ' . escapeshellarg( $zip ) . ' && touch ' . "$slug/readme.txt" . ' && rm ' . escapeshellarg( $zip ) . ' && zip -qrX ' . escapeshellarg( $zip ) . " $slug" );
+	same( "$slug: a zip with other times is another one", false, md5_file( $zip ) === $was );
+}
+unlink( $sig );
+unlink( $old );
+$r = $publish();
+same( 'a Release without a signature gets both', array( '', true, array( 'release upload form-vault' ) ), array( $r[0] ? $r[1] : '', $signed(), $log() ) );
 $new_draft = json_decode( file_get_contents( "$box/github/form-vault/release.json" ), true );
 file_put_contents( "$box/github/form-vault/release.json", json_encode( array( 'draft' => true ) + $new_draft ) );
 unlink( $sig );
 $r = $publish();
 same( 'a draft without a signature gets it before it is published', array( '', true, $all, array( 'release upload form-vault', 'release edit form-vault' ) ), array( $r[0] ? $r[1] : '', $signed(), $there(), $log() ) );
-file_put_contents( $sig, base64_encode( str_repeat( 'x', 64 ) ) );
-$r = $publish();
-same( 'a wrong signature: stop', array( 1, true, array() ), array( $r[0], false !== strpos( $r[1], 'signature' ), $log() ) );
+foreach ( array( $sig, $old ) as $one ) {
+	$good = file_get_contents( $one );
+	file_put_contents( $one, base64_encode( str_repeat( 'x', 64 ) ) );
+	$r = $publish();
+	same( 'a wrong signature: stop, ' . substr( basename( $one ), 0, 4 ), array( 1, true, array() ), array( $r[0], false !== strpos( $r[1], 'wrong signature' ), $log() ) );
+	file_put_contents( $one, $good );
+}
 
 // Without the key, or with another one, nothing is published.
 foreach ( array( 'no key' => '', 'another key' => base64_encode( sodium_crypto_sign_secretkey( sodium_crypto_sign_keypair() ) ) ) as $name => $key ) {
@@ -120,10 +139,11 @@ $r = $publish();
 same( 'it stops in the middle', array( 1, array( 1, 'public', 1 ), array( 1, 'draft', 0 ) ), array( $r[0], $there()['form-vault'], $there()['divi-form-vault'] ) );
 unlink( "$box/github/fail" );
 $log();
+sleep( 2 ); // The second run builds the old zip again, some time later. Its signature is public already.
 $draft = json_decode( file_get_contents( "$box/github/divi-form-vault/release.json" ), true );
 unlink( "$box/github/divi-form-vault/release.json" );
 $r = $publish();
-same( 'the second run finishes in the old repository', array( '', $all, array( 'release create divi-form-vault' ) ), array( $r[0] ? $r[1] : '', $there(), $log() ) );
+same( 'the second run finishes in the old repository, and the signatures are right', array( '', $all, array( 'release create divi-form-vault' ), true ), array( $r[0] ? $r[1] : '', $there(), $log(), $signed() ) );
 file_put_contents( "$box/github/divi-form-vault/release.json", json_encode( $draft ) );
 unlink( glob( "$box/github/divi-form-vault/assets/*.zip" )[0] );
 $r = $publish();

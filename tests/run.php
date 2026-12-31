@@ -1,6 +1,6 @@
 <?php
 /**
- * Unit tests without WordPress: php tests/run.php [capture cf7 guardngin privacy admin marks import copies zips publish timezone]
+ * Unit tests without WordPress: php tests/run.php [capture cf7 guardngin privacy admin marks import files updates copies zips publish timezone]
  *
  * Without names: all of them. Needs the PHP extensions pdo_sqlite, mbstring and zip, and the programs git, zip, bash.
  *
@@ -13,7 +13,7 @@ define( 'DFV_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 define( 'DFV_PLUGIN_URL', 'https://www.example.com/wp-content/plugins/form-vault/' );
 define( 'DFV_PLUGIN_BASENAME', 'form-vault/form-vault.php' );
 define( 'WPCF7_VERSION', '6.2.7' );
-foreach ( array( 'class-dfv-copies', 'class-dfv-install', 'class-dfv-settings', 'class-dfv-store', 'class-dfv-marks', 'capture/interface-dfv-source', 'capture/class-dfv-capture', 'capture/class-dfv-source-divi', 'capture/class-dfv-source-cf7', 'class-dfv-attribution', 'class-dfv-spam', 'class-dfv-ga4', 'class-dfv-formtest', 'class-dfv-cleanup', 'class-dfv-privacy', 'class-dfv-import', 'class-dfv-onboarding', 'class-dfv-plugin', 'functions', 'admin/class-dfv-ui', 'admin/class-dfv-fields', 'admin/class-dfv-csv', 'admin/class-dfv-admin-list', 'admin/class-dfv-admin-analytics', 'admin/class-dfv-settings-page' ) as $f ) {
+foreach ( array( 'class-dfv-copies', 'class-dfv-install', 'class-dfv-settings', 'class-dfv-store', 'class-dfv-files', 'class-dfv-marks', 'capture/interface-dfv-source', 'capture/class-dfv-capture', 'capture/class-dfv-source-divi', 'capture/class-dfv-source-cf7', 'class-dfv-attribution', 'class-dfv-spam', 'class-dfv-ga4', 'class-dfv-formtest', 'class-dfv-cleanup', 'class-dfv-privacy', 'class-dfv-import', 'class-dfv-onboarding', 'class-dfv-plugin', 'class-dfv-updates', 'functions', 'admin/class-dfv-ui', 'admin/class-dfv-fields', 'admin/class-dfv-csv', 'admin/class-dfv-admin-list', 'admin/class-dfv-admin-analytics', 'admin/class-dfv-settings-page' ) as $f ) {
 	require DFV_PLUGIN_DIR . "includes/$f.php";
 }
 
@@ -131,7 +131,7 @@ function wp_date_kl( $days ) {
 }
 
 $parts = array_slice( $argv, 1 );
-foreach ( $parts ? $parts : array( 'capture', 'cf7', 'guardngin', 'privacy', 'admin', 'marks', 'import', 'copies', 'zips', 'publish', 'timezone' ) as $f ) {
+foreach ( $parts ? $parts : array( 'capture', 'cf7', 'guardngin', 'privacy', 'admin', 'marks', 'import', 'files', 'updates', 'copies', 'zips', 'publish', 'timezone' ) as $f ) {
 	require __DIR__ . "/test-$f.php";
 }
 echo "$passed passed, $failed failed\n";

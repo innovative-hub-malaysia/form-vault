@@ -300,11 +300,8 @@ class DFV_Store {
 	 * @return bool
 	 */
 	public static function delete( $id ) {
-		global $wpdb;
-		$ids   = implode( ',', array_merge( array( (int) $id ), self::copies( $id ) ) );
-		$table = DFV_Install::table_name();
-		self::before_delete( "AND id IN ({$ids})" );
-		return false !== $wpdb->query( "DELETE FROM {$table} WHERE id IN ({$ids})" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integers only.
+		$ids = implode( ',', array_merge( array( (int) $id ), self::copies( $id ) ) );
+		return false !== self::remove( "id IN ({$ids})" );
 	}
 
 	/**
@@ -355,8 +352,7 @@ class DFV_Store {
 			}
 			$ids = implode( ',', array_keys( array_diff( $some, array_map( 'intval', (array) $there ) ) ) );
 			if ( '' !== $ids ) {
-				self::before_delete( "AND id IN ({$ids})" );
-				$wpdb->query( "DELETE FROM {$table} WHERE id IN ({$ids})" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integers only.
+				self::remove( "id IN ({$ids})" );
 			}
 		}
 	}
@@ -455,8 +451,7 @@ class DFV_Store {
 		}
 		$once = self::once();
 		$gone = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE id IN ({$ids}) AND {$once}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integers, and once() is prepared.
-		self::before_delete( "AND id IN ({$ids})" );
-		if ( ! $wpdb->query( "DELETE FROM {$table} WHERE id IN ({$ids})" ) ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integers only.
+		if ( ! self::remove( "id IN ({$ids})" ) ) {
 			return 0;
 		}
 		self::delete_orphans();
@@ -562,13 +557,49 @@ class DFV_Store {
 	}
 
 	/**
-	 * Before submissions are deleted: the import remembers which old entries they were, so that they never come back.
+	 * The files that the old plugin "Advanced CF7 DB" kept for its enquiries, see DFV_Files.
 	 *
-	 * @param string $and See legacy_refs().
+	 * @param string $and Only of some submissions: SQL that starts with AND, with its values in it.
+	 * @return int[]|null Name of the file => number of the enquiry. Null when the database did not answer.
 	 */
-	protected static function before_delete( $and ) {
+	public static function files( $and = '' ) {
+		global $wpdb;
+		$table = DFV_Install::table_name();
+		$like  = self::like( DFV_Files::FOLDER );
+		$out   = array();
+		$last  = 0;
+		do {
+			$sql  = $wpdb->prepare( "SELECT id, source, fields FROM {$table} WHERE source = 'legacy' AND id > %d AND fields LIKE %s", $last, $like ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$rows = (array) $wpdb->get_results( "{$sql} {$and} ORDER BY id ASC LIMIT 1000", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+			if ( $wpdb->last_error ) {
+				return null;
+			}
+			foreach ( $rows as $row ) {
+				$last = (int) $row['id'];
+				$out += array_fill_keys( DFV_Files::of( self::decode_row( $row ) ), $last );
+			}
+		} while ( count( $rows ) === 1000 );
+		return $out;
+	}
+
+	/**
+	 * Delete rows. Every way to delete an enquiry ends here.
+	 *
+	 * First the import remembers which old entries they were, so that they never come back. The files of the enquiries go
+	 * after them, never before: when the database fails, nothing is lost.
+	 *
+	 * @param string $which SQL behind WHERE, with its values in it.
+	 * @return int|false Number of rows, false when the database failed.
+	 */
+	protected static function remove( $which ) {
+		global $wpdb;
+		$table = DFV_Install::table_name();
 		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-import.php'; // Not loaded when WordPress cleans up by itself.
-		DFV_Import::remember( $and );
+		DFV_Import::remember( "AND ( {$which} )" );
+		DFV_Files::remember( "AND ( {$which} )" );
+		$gone = $wpdb->query( "DELETE FROM {$table} WHERE {$which}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- the values are in it already.
+		DFV_Files::clean();
+		return $gone;
 	}
 
 	/**
@@ -842,8 +873,7 @@ class DFV_Store {
 
 		if ( ! empty( $args['all'] ) ) {
 			$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
-			self::before_delete( 'AND 1 = 1' );
-			$wpdb->query( "DELETE FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+			self::remove( '1 = 1' );
 			return $count;
 		}
 
@@ -864,9 +894,7 @@ class DFV_Store {
 		if ( ! empty( $where_args ) ) {
 			$where_sql = $wpdb->prepare( $where_sql, $where_args ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		}
-		self::before_delete( "AND id IN ( SELECT id FROM {$table} {$where_sql} )" );
-		$deleted = $wpdb->query( "DELETE FROM {$table} {$where_sql}" ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
-		if ( false === $deleted ) {
+		if ( false === self::remove( substr( $where_sql, strlen( 'WHERE ' ) ) ) ) {
 			return 0;
 		}
 		self::delete_orphans();

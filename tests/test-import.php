@@ -592,7 +592,7 @@ group( 'Import from Advanced CF7 DB: many, the button, and again', static functi
 	same( 'the offer names the plugin and the number', array( 1, 0, 0 ), array( preg_match( '/The old plugin "Advanced CF7 DB" saved 450 enquiries here\./', $offer ), substr_count( $offer, 'Divi' ), substr_count( $offer, 'switched off' ) ) );
 	same( 'no word about files when there are none', 0, substr_count( $offer, 'advanced-cf7-upload' ) );
 	mkdir( ABSPATH . 'wp-content/uploads/advanced-cf7-upload', 0777, true );
-	same( 'with files: keep the folder', array( 1, 0 ), array( substr_count( import_notice(), 'keep the folder uploads/advanced-cf7-upload' ), substr_count( import_notice(), 'only in the email' ) ) );
+	same( 'with files: keep the folder', array( 1, 0 ), array( substr_count( import_notice(), 'stay in the folder uploads/advanced-cf7-upload, so keep that folder.' ), substr_count( import_notice(), 'only in the email' ) ) );
 	update_option( 'active_plugins', array( 'advanced-cf7-db/advanced-cf7-db.php', 'sb_divi_contact_form_db/sb_divi_contact_form_db.php', 'contact-form-7/wp-contact-form-7.php' ) );
 	same( 'it is on, and it keeps files: the offer says that Form Vault does not', 1, substr_count( import_notice(), 'a file that a visitor sends is only in the email' ) );
 	wipe( ABSPATH . 'wp-content/uploads' );
@@ -656,6 +656,23 @@ group( 'Import from Advanced CF7 DB: a real form while both plugins were on', st
 	$there( 'the file is only in the old one', array( 'your-name' => 'Eve' ) );
 	visitor( 'mail_sent', array( 'your-name' => 'Tim' ) + $post, array( 'form' => $form ) + $file( '???.pdf' ) );
 	$there( 'the name of the file cannot be compared', array( 'your-name' => 'Tim' ) );
+} );
+
+group( 'Import from Advanced CF7 DB: the file of a visitor', static function () {
+	cf7db_tables();
+	$dir = ABSPATH . 'wp-content/uploads/advanced-cf7-upload';
+	mkdir( $dir, 0777, true );
+	file_put_contents( "$dir/cv-名2026123108.pdf", 'x' );
+	cf7db_entry( 4, array( 'your-name' => 'Ann', 'cv' => 'https://www.example.com/wp-content/uploads/advanced-cf7-upload/cv-名2026123108.pdf' ) );
+	press();
+	same( 'the import leaves it where it is, and finds it', array( array( 1 => 'cv-名2026123108.pdf' ), true ), array( DFV_Files::of( rows()[0] ), is_file( "$dir/cv-名2026123108.pdf" ) ) );
+	$before = cf7db_all();
+	DFV_Store::delete( rows()[0]['id'] );
+	clearstatcache();
+	same( 'it goes with the enquiry, and the tables of the old plugin stay as they are', array( false, $before ), array( is_file( "$dir/cv-名2026123108.pdf" ), cf7db_all() ) );
+	press();
+	same( 'the enquiry does not come back', 0, count( rows() ) );
+	wipe( ABSPATH . 'wp-content/uploads' );
 } );
 
 group( 'Import from Advanced CF7 DB: what a visitor cannot do', static function () {

@@ -18,6 +18,10 @@
  * Only our zip of the latest Release is ever installed, never the source archive of
  * a tag or a branch: it has another main file.
  *
+ * Every zip is signed, with the same key as GuardNgin. The key for signing is not on GitHub, so a stolen GitHub login is
+ * not enough to bring code to the websites. A signature is good for one zip, one version and one of the two folders. Both
+ * signatures are on the Release of the new repository, because 1.2.0 takes the first file of a Release, whatever it is.
+ *
  * Auto-updates are ON by default so every site picks up a Release on its own.
  * Opt out per site with the Updates setting (Settings tab), or hard-disable
  * with DFV_DISABLE_AUTO_UPDATE = true in wp-config.php (wins over the setting).
@@ -37,6 +41,12 @@ use YahnisElsts\PluginUpdateChecker\v5\PucFactory;
  * Class DFV_Updates
  */
 class DFV_Updates {
+
+	/** Public key of the releases (Ed25519, base64). The same as in bin/sign-release.php and in GuardNgin. */
+	const PUBLIC_KEY = 'MKZAOxkaoIEmvlnHNmPo6AXb8LH+hJkvQHo0mKKNn7w=';
+
+	/** Where the signatures of both zips are. */
+	const SIGNATURES = 'https://github.com/innovative-hub-malaysia/form-vault/releases/download/';
 
 	/**
 	 * Where the updates of a copy come from.
@@ -71,6 +81,8 @@ class DFV_Updates {
 		$checker->addFilter( 'vcs_update_detection_strategies', array( __CLASS__, 'only_release' ) );
 
 		add_filter( 'auto_update_plugin', array( __CLASS__, 'auto_update' ), 10, 2 );
+		// The last one: it also looks at a zip that another plugin has downloaded.
+		add_filter( 'upgrader_pre_download', array( __CLASS__, 'download' ), PHP_INT_MAX, 4 );
 	}
 
 	/**
@@ -82,6 +94,90 @@ class DFV_Updates {
 	 */
 	public static function only_release( $strategies ) {
 		return array_intersect_key( $strategies, array( \YahnisElsts\PluginUpdateChecker\v5p7\Vcs\Api::STRATEGY_LATEST_RELEASE => true ) );
+	}
+
+	/**
+	 * Download an update of this plugin and look at its signature, before WordPress unpacks it. For the automatic update,
+	 * for a click and for WP-CLI. A zip that a person uploads by hand is not looked at.
+	 *
+	 * @param bool|string|WP_Error $reply    Answer of another plugin: a file it has downloaded already.
+	 * @param string               $package  Address of the zip.
+	 * @param object               $upgrader Not used.
+	 * @param array                $extra    What is updated.
+	 * @return bool|string|WP_Error File, or the reason to stop.
+	 */
+	public static function download( $reply, $package, $upgrader = null, $extra = array() ) {
+		if ( ! is_array( $extra ) || ! isset( $extra['plugin'] ) || DFV_PLUGIN_BASENAME !== $extra['plugin'] || is_wp_error( $reply ) ) {
+			return $reply;
+		}
+		$offers  = get_site_transient( 'update_plugins' );
+		$version = isset( $offers->response[ DFV_PLUGIN_BASENAME ]->new_version ) ? (string) $offers->response[ DFV_PLUGIN_BASENAME ]->new_version : '';
+		$slug    = static::slug();
+		if ( ! version_compare( $version, DFV_VERSION, '>' ) ) {
+			return self::refused( __( 'the offered version is not newer', 'form-vault' ) );
+		}
+		// Any owner: the repository can move, and only the signature counts.
+		$v = preg_quote( $version, '~' );
+		if ( ! preg_match( '~^https://github\.com/[\w.-]+/' . $slug . '/releases/download/(v?' . $v . '/' . $slug . '-' . $v . '\.zip)$~D', (string) $package, $m ) ) {
+			return self::refused( __( 'GitHub gave no complete answer, please try again later', 'form-vault' ) );
+		}
+		$answer = wp_safe_remote_get( self::SIGNATURES . $m[1] . '.sig', array( 'timeout' => 15, 'limit_response_size' => 1024 ) );
+		if ( is_wp_error( $answer ) || 200 !== (int) wp_remote_retrieve_response_code( $answer ) ) {
+			return self::refused( __( 'its signature is missing', 'form-vault' ) );
+		}
+		$file = is_string( $reply ) && '' !== $reply ? $reply : download_url( $package, 300 );
+		if ( is_wp_error( $file ) ) {
+			return $file;
+		}
+		if ( ! static::signed( $file, $slug, $version, wp_remote_retrieve_body( $answer ) ) ) {
+			wp_delete_file( $file );
+			return self::refused( __( 'its signature is wrong', 'form-vault' ) );
+		}
+		return $file;
+	}
+
+	/**
+	 * Which of the two zips is ours?
+	 *
+	 * @return string form-vault or divi-form-vault.
+	 */
+	protected static function slug() {
+		return self::source( DFV_PLUGIN_FILE )['slug'];
+	}
+
+	/**
+	 * Reason for WordPress to stop.
+	 *
+	 * @param string $why Reason.
+	 * @return WP_Error
+	 */
+	private static function refused( $why ) {
+		/* translators: %s: reason. */
+		return new WP_Error( 'form_vault_signature', sprintf( __( 'Form Vault was not updated: %s. Nothing changed on this website.', 'form-vault' ), $why ) );
+	}
+
+	/**
+	 * Is this the zip of this version for this folder, signed with our key? The version is in it, so an old zip cannot come
+	 * back as a new one.
+	 *
+	 * @param string $file      Zip.
+	 * @param string $slug      form-vault or divi-form-vault.
+	 * @param string $version   Version.
+	 * @param string $signature Signature, base64.
+	 * @return bool
+	 */
+	public static function signed( $file, $slug, $version, $signature ) {
+		$key       = base64_decode( static::PUBLIC_KEY, true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
+		$signature = base64_decode( trim( (string) $signature ), true ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions
+		if ( ! is_file( $file ) || ! is_string( $key ) || 32 !== strlen( $key ) || ! is_string( $signature ) || 64 !== strlen( $signature ) ) {
+			return false;
+		}
+		try {
+			// WordPress brings this function when PHP does not have it.
+			return true === sodium_crypto_sign_verify_detached( $signature, $slug . " release\n" . $version . "\n" . hash_file( 'sha256', $file ), $key );
+		} catch ( Throwable $e ) {
+			return false;
+		}
 	}
 
 	/**

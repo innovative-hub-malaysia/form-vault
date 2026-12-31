@@ -45,6 +45,7 @@ function fresh() {
 	$_COOKIE            = array();
 	$_SERVER            = array( 'REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/contact/', 'REMOTE_ADDR' => '203.0.113.9', 'HTTP_USER_AGENT' => 'Mozilla/5.0 (iPhone) Mobile' );
 	$GLOBALS['wpdb']    = new WPDB_On_SQLite();
+	$GLOBALS['created'] = array(); // Every CREATE TABLE.
 }
 
 // Hooks.
@@ -367,7 +368,7 @@ function wp_add_inline_script( $handle, $js, $where = 'after' ) {
 
 // Admin.
 class WP_Stop extends Exception {}
-function wp_die( $t = '' ) {
+function wp_die( $t = '', $title = '', $args = array() ) {
 	throw new WP_Stop( 'die: ' . $t );
 }
 function check_admin_referer( $action, $name = '_wpnonce' ) {
@@ -395,6 +396,15 @@ function add_query_arg( $a, $u ) { // The real one writes the values as they are
 		$u .= ( strpos( $u, '?' ) ? '&' : '?' ) . $k . '=' . $v;
 	}
 	return $u;
+}
+function wp_delete_file( $file ) {
+	$file = apply_filters( 'wp_delete_file', $file );
+	if ( ! empty( $file ) ) {
+		@unlink( $file );
+	}
+}
+function size_format( $bytes, $decimals = 0 ) {
+	return $bytes < 1024 ? "$bytes B" : round( $bytes / 1024 ) . ' KB';
 }
 function wp_upload_dir( $time = null, $create = true ) {
 	return array( 'basedir' => ABSPATH . 'wp-content/uploads', 'baseurl' => home_url( '/wp-content/uploads' ) );
@@ -488,6 +498,12 @@ class WPDB_On_SQLite {
 			$sql = "SELECT name AS Field, type AS Type, CASE pk WHEN 1 THEN 'PRI' ELSE '' END AS Key, '' AS Extra FROM pragma_table_info( '$m[1]' )";
 		}
 		if ( 0 === strpos( $sql, 'CREATE TABLE' ) ) {
+			$GLOBALS['created'][] = $sql;
+			if ( ! empty( $GLOBALS['no_innodb'] ) && strpos( $sql, 'ENGINE=InnoDB' ) ) {
+				$this->last_error = 'InnoDB storage engine is disabled';
+				return false;
+			}
+			$sql = str_replace( 'ENGINE=InnoDB', '', $sql );
 			$sql = preg_replace( array( '/BIGINT UNSIGNED NOT NULL AUTO_INCREMENT/', '/,\s*PRIMARY KEY  \(id\)/', '/,\s*KEY \w+ \(\w+\)/' ), array( 'INTEGER PRIMARY KEY AUTOINCREMENT', '', '' ), $sql );
 		}
 		// MySQL takes the backslash for this by itself.

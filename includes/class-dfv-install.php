@@ -112,8 +112,10 @@ class DFV_Install {
 			KEY status (status),
 			KEY utm_source (utm_source),
 			KEY utm_campaign (utm_campaign)
-		) {$charset_collate};";
+		) ENGINE=InnoDB {$charset_collate};";
 
+		// The standard of some servers is still MyISAM. It locks the whole table at each write, and it can break when the
+		// server stops. This is only for a new table: dbDelta never changes the kind of one that is there.
 		dbDelta( $sql );
 
 		// dbDelta fails SILENTLY - never trust it. Verify the table actually
@@ -127,7 +129,7 @@ class DFV_Install {
 		}
 
 		$wpdb->last_error = '';
-		$direct_sql       = str_replace( 'CREATE TABLE', 'CREATE TABLE IF NOT EXISTS', $sql );
+		$direct_sql       = str_replace( array( 'CREATE TABLE', ' ENGINE=InnoDB' ), array( 'CREATE TABLE IF NOT EXISTS', '' ), $sql ); // A server without InnoDB takes its own kind.
 		$wpdb->query( $direct_sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- DDL, schema constant.
 
 		if ( self::table_exists() ) {

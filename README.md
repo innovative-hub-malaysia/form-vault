@@ -99,8 +99,21 @@ goes on where it stopped. It stops before it changes anything when the tag `vX.Y
 here is not the last commit, or when a Release that is there has other files.
 
   `--publish` needs the private key of GuardNgin in `GUARDNGIN_SIGNING_KEY`. It
-  puts the signature `<zip>.sig` on the Release in `form-vault` only: GuardNgin
-  installs Form Vault by itself, and only a signed zip.
+  puts the signatures `<zip>.sig` of BOTH zips on the Release in `form-vault`, never
+  one in `divi-form-vault`.
+
+**Every update is signed (since 2.3.0).** Before WordPress unpacks an update of
+Form Vault, `DFV_Updates::download()` asks for the signature and looks at the zip.
+Without a good one nothing is installed, and the website keeps its version. GuardNgin
+does the same when it installs Form Vault. What is signed: `form-vault release` or
+`divi-form-vault release`, the version, and the SHA-256 of the zip, each on a line. A
+zip that a person uploads by hand is not looked at. **A mistake in that class would
+cut every website off from updates**, so try each change of it with a real update of a
+local website in both folders before a release. The public key is in that class and in
+`bin/sign-release.php`. A new key needs a version in between that knows both.
+
+Two builds of one commit give the same zips, bit by bit. The script needs that: the
+signature of the old zip is public before the old zip is.
 
 ## Move a website to the new folder
 
@@ -150,8 +163,8 @@ did not run for more than 30 days (an old backup of the database, the plugin was
 switched off). That last reason never counts twice without a deletion in between:
 WordPress runs the clean-up only when somebody visits the website, and the old
 leads of a website with few visitors must go too. A longer time needs no wait.
-Form Vault stores no uploaded files, only their names, so there are no files to
-delete with a lead.
+Form Vault stores no uploaded files, only their names. One exception, see "Files" under
+"Import from Advanced CF7 DB": those files are deleted with their lead.
 
 A backup of the database also brings back the settings of its day, and one that was
 made during a wait may bring no new wait: look at "Keep enquiries for" right after you put
@@ -269,9 +282,23 @@ Its code from version 1.3.0 to 2.1.8 was read on 2026-12-31. The two tables are
 - **Codes of HTML.** Up to version 1.8.7 it saved `&amp;` for `&`. That is turned
   back when the whole text looks like it. So the rare visitor who typed `&amp;`
   gets `&`.
-- **Files** stay in `uploads/advanced-cf7-upload`. The lead has the address, so
-  keep that folder. Form Vault keeps no files: when the old plugin is off, a new
-  file is only in the email.
+- **Files** stay in `uploads/advanced-cf7-upload`, so keep that folder. The lead has
+  the address. Form Vault keeps no files: when the old plugin is off, a new file is
+  only in the email.
+  - Since 2.3.0 the page of an enquiry has a link to download the file, for people who
+    may see the enquiries. So the folder can and should be closed for the public.
+  - The file is deleted with its enquiry: by a click, by days, by age, and by Tools >
+    Erase Personal Data. That is for good, also when the old plugin still has the
+    enquiry.
+  - `DFV_Files` is the only place that knows these files. An address counts only when
+    it is the whole text of a field, in a lead with `_legacy_ref` from this old plugin,
+    and the file is really in that folder. A file stays when another lead still has its
+    address: a visitor can type the address of a file of another person.
+  - The names are written in the option `dfv_files_left` before the lead is deleted, and
+    leave it with the file. The daily clean-up tries the rest again. `dfv_files_log` has
+    the time and the number of the enquiry, no names.
+  - Not deleted: a file that belongs to no lead (the settings say how many there are),
+    and all files when the plugin is deleted, also with "Delete all data on uninstall".
 - **Both plugins on at the same time:** the same enquiry is not copied. The answer
   to a captcha or quiz (a field with that word in its name) does not count for
   this, and the name of a file is enough. Any other text that only the old plugin

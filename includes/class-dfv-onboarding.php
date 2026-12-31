@@ -115,7 +115,7 @@ class DFV_Onboarding {
 		$text .= ' ' . __( 'Somebody asked to be erased? Delete their enquiry in the old plugin too.', 'form-vault' );
 		if ( DFV_Import::has_files( $srcs ) ) {
 			/* translators: %s: a folder. */
-			$text .= ' ' . sprintf( __( 'Files that visitors sent are not copied, only the address of each file. So keep the folder %s.', 'form-vault' ), 'uploads/' . DFV_Import::CF7DB_FILES );
+			$text .= ' ' . sprintf( __( 'Files that visitors sent stay in the folder %s, so keep that folder. You can download a file on the page of its enquiry. When you delete the enquiry in Form Vault later, its file is deleted too.', 'form-vault' ), 'uploads/' . DFV_Files::FOLDER );
 		}
 		$on = count( DFV_Import::active_plugins( array_column( $srcs, 'type' ) ) );
 		if ( $on ) {

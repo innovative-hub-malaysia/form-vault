@@ -98,6 +98,7 @@ final class DFV_Plugin {
 	protected function includes() {
 		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-settings.php';
 		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-store.php';
+		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-files.php';
 		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-marks.php';
 		require_once DFV_PLUGIN_DIR . 'includes/capture/interface-dfv-source.php';
 		require_once DFV_PLUGIN_DIR . 'includes/capture/class-dfv-capture.php';

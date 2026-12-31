@@ -4,7 +4,7 @@ Tags: contact form, leads, contact form 7, divi, ga4
 Requires at least: 5.8
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.2.0
+Stable tag: 2.3.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -38,9 +38,22 @@ Ground rules:
 
 Works on any site with Divi or Contact Form 7. If the site previously used the plugin
 "Divi Contact Form DB" or "Advanced CF7 DB", its enquiries can be copied into
-Form Vault with one button.
+Form Vault with one button. Files that visitors sent through "Advanced CF7 DB" stay
+in the folder of that plugin. Form Vault offers them on the page of the enquiry and
+deletes them with it.
 
 == Changelog ==
+
+= 2.3.0 =
+* New: a file that a visitor sent through the old plugin "Advanced CF7 DB" can be
+  downloaded on the page of its enquiry, also when its folder is closed for the
+  public. Only for people who may see the enquiries.
+* Changed: such a file is deleted together with its enquiry, also when the enquiry
+  is deleted because of its age or because a person asked to be erased. Settings >
+  Data & Privacy says how many files there are and which ones were deleted. A file
+  that belongs to no enquiry stays.
+* Security: an update is installed only when it is signed by us.
+* Changed: a new table is InnoDB, also on a server whose standard is MyISAM.
 
 = 2.2.0 =
 * New: copies the enquiries of the old plugin "Advanced CF7 DB" too, with their

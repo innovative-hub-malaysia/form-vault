@@ -14,8 +14,9 @@
  *
  * After the wait a lead goes on the day it gets too old. The notice says that too.
  *
- * Form Vault stores no uploaded files. A lead has only the name of a file, so there is no file to delete with it, and
- * files of the form plugin or of the media library are never touched.
+ * Form Vault stores no uploaded files. A lead has only the name of a file. One exception: a lead from the old plugin
+ * "Advanced CF7 DB" has a file in the folder of that plugin, and that file goes with it, see DFV_Files. Other files of a
+ * form plugin or of the media library are never touched.
  *
  * @package FormVault
  */
@@ -191,6 +192,7 @@ class DFV_Cleanup {
 	 */
 	public static function run() {
 		DFV_Marks::fold(); // On a website where nobody opens wp-admin.
+		DFV_Files::clean(); // What could not be deleted before.
 		self::sync();
 		$plan = self::plan();
 		$left = self::PIECE - self::deleted_today();

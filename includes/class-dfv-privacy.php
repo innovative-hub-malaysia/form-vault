@@ -113,7 +113,7 @@ class DFV_Privacy {
 	}
 
 	/**
-	 * Delete the submissions with this address in a field.
+	 * Delete the submissions with this address in a field, and the files of those from the old plugin, see DFV_Files.
 	 *
 	 * @param string $email Email address.
 	 * @return array
@@ -123,7 +123,9 @@ class DFV_Privacy {
 		$left  = 0;
 		$text  = array();
 		$found = DFV_Store::of_person( $email );
+		$files = array();
 		foreach ( $found['own'] as $row ) {
+			$files = array_merge( $files, DFV_Files::of( $row ) );
 			if ( DFV_Store::delete( $row['id'] ) ) {
 				++$gone;
 			} else {
@@ -132,6 +134,10 @@ class DFV_Privacy {
 		}
 		if ( $left ) {
 			$text[] = __( 'Form Vault could not delete some enquiries. Please delete them by hand in the list of enquiries.', 'form-vault' );
+		}
+		$stuck = DFV_Files::warning( $files );
+		if ( '' !== $stuck ) {
+			$text[] = $stuck;
 		}
 		if ( $found['user'] ) {
 			$list = array();

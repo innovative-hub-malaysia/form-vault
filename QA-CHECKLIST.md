@@ -86,7 +86,10 @@ From "Advanced CF7 DB" (2.2.0):
 - [ ] The notice names that plugin and the right number. Nothing is copied before the click.
 - [ ] Two or three leads compared with the old plugin AND with their emails: date and time, fields, form, "&" in a text.
       Take one from the first year and one from the last month, because old versions saved the time in another way.
-- [ ] A lead with a file: the address opens the file.
+- [ ] A lead with a file: the link on its page downloads the file, also a Chinese name. Logged out, the same link gives
+      nothing.
+- [ ] That lead deleted: its file is gone from `uploads/advanced-cf7-upload`, all others are there. Settings > Data & Privacy
+      has a line with its number.
 - [ ] Old enquiries and new ones of the same form stand under one form in the filter.
 - [ ] With both old plugins on one site: one click copies both, and the numbers are the sum.
 

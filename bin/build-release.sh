@@ -31,9 +31,15 @@
 # that is there must hold the same files as the new zip, otherwise it stops before it changes anything.
 #
 # --publish needs the private key in GUARDNGIN_SIGNING_KEY (environment only, never a file). The Release in
-# form-vault gets a second file, <zip>.sig: GuardNgin installs only a signed zip. A Release without it gets it when
-# --publish runs again on the same commit. The old repository gets NO second file.
+# form-vault gets two more files, the signatures <zip>.sig of BOTH zips: GuardNgin, and Form Vault itself since 2.3.0,
+# install only a signed zip. A Release without them gets them when --publish runs again on the same commit. The old
+# repository gets NO second file.
+#
+# The signature of the old zip is public before the old zip is. So the zip must be the same, bit by bit, when the script
+# stops between the two and runs again: every file in it has the time of the commit, and the order is always the same.
 set -euo pipefail
+umask 022
+export TZ=UTC
 KEY="${GUARDNGIN_SIGNING_KEY:-}"
 unset GUARDNGIN_SIGNING_KEY # Not for git, gh and zip.
 
@@ -65,6 +71,7 @@ fi
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 TMP=$(mktemp -d)
+TIME=$(git show -s --date=format-local:%Y%m%d%H%M.%S --format=%cd HEAD)
 trap 'rm -rf "$TMP"' EXIT
 
 for SLUG in "$NEW" "$OLD"; do
@@ -78,7 +85,8 @@ for SLUG in "$NEW" "$OLD"; do
   fi
   grep -q "^ \* Update URI: .*/$SLUG/\$" "$TMP/$SLUG/$SLUG.php" || { echo "wrong Update URI in $SLUG.php" >&2; exit 1; }
   [ -f "$TMP/$SLUG/lib/plugin-update-checker/plugin-update-checker.php" ] || { echo "update checker missing from zip" >&2; exit 1; }
-  (cd "$TMP" && zip -qrX "$ZIP" "$SLUG")
+  find "$TMP/$SLUG" -exec touch -h -t "$TIME" {} +
+  (cd "$TMP" && find "$SLUG" | LC_ALL=C sort | zip -qX "$ZIP" -@)
   echo "built $ZIP ($(du -h "$ZIP" | cut -f1))"
 done
 
@@ -102,40 +110,52 @@ OLD_COMMIT=$(
 )
 echo "tag for $OLD: $OLD_COMMIT"
 
+# The old zip that the websites get: the one on GitHub, or the new one.
+old_zip() {
+  if [ -f "$TMP/there/$OLD/$OLD-$VERSION.zip" ]; then echo "$TMP/there/$OLD/$OLD-$VERSION.zip"; else echo "$OUT/$OLD-$VERSION.zip"; fi
+}
+
 sign() {
   GUARDNGIN_SIGNING_KEY="$KEY" php bin/sign-release.php "$1" >&2
 }
 
-# What is on GitHub for this version: "create" (no Release), "upload" (a draft without a file), "sign" (the same zip
-# without its signature), "signedit" (the same in a draft), "edit" (a draft with all its files), "done". A draft is what
-# gh leaves when it breaks in the middle. Everything else is a stop.
+# What is on GitHub for this version: "create" (no Release), "upload" (a draft without a file), "sign" (the same zip, but
+# a signature is missing), "signedit" (the same in a draft), "edit" (a draft with all its files), "done". A draft is what
+# gh leaves when it breaks in the middle. Everything else is a stop. The old repository comes first: its zip can be there.
 todo() {
   set -e # bash switches it off in $( ... )
-  local repo="$OWNER/$1" zip="$1-$VERSION.zip" draft files all
+  local repo="$OWNER/$1" zip="$1-$VERSION.zip" old="$OLD-$VERSION.zip" draft files file more=""
   draft=$(gh release list --repo "$repo" --limit 1000 --json tagName,isDraft --jq ".[] | select(.tagName == \"$TAG\") | .isDraft")
   [ -n "$draft" ] || { echo create; return; }
   files=$(gh release view "$TAG" --repo "$repo" --json assets --jq '.assets[].name')
   if [ "$draft" = true ] && [ -z "$files" ]; then echo upload; return; fi
-  all="$zip"
-  [ "$1" = "$OLD" ] || all=$(printf '%s\n%s' "$zip" "$zip.sig")
-  files=$(printf '%s\n' "$files" | LC_ALL=C sort)
-  [ "$files" = "$zip" ] || [ "$files" = "$all" ] || { echo "the Release $TAG in $1 does not have just the file $zip - stop, look at it on GitHub" >&2; return 1; }
-  # Two builds of the same commit have other times in the zip, so compare what is in it.
+  for file in $files; do
+    [ "$file" = "$zip" ] || { [ "$1" = "$NEW" ] && { [ "$file" = "$zip.sig" ] || [ "$file" = "$old.sig" ]; }; } || { echo "the Release $TAG in $1 has the file $file - stop, look at it on GitHub" >&2; return 1; }
+  done
+  printf '%s\n' "$files" | grep -qxF "$zip" || { echo "the Release $TAG in $1 does not have the file $zip - stop, look at it on GitHub" >&2; return 1; }
+  # A Release from before 2.3.0 has other times in the zip, so compare what is in it.
   gh release download "$TAG" --repo "$repo" --pattern "$zip" --dir "$TMP/there/$1" >&2
   unzip -q "$TMP/there/$1/$zip" -d "$TMP/there/$1/files" >&2
   mkdir -p "$TMP/here/$1"
   unzip -q "$OUT/$zip" -d "$TMP/here/$1" >&2
   diff -r "$TMP/here/$1" "$TMP/there/$1/files" >&2 || { echo "the Release $TAG in $1 has another zip - stop, look at it on GitHub" >&2; return 1; }
-  if [ "$1" != "$OLD" ]; then
-    # Sign the zip that is there, not the new one: it has other times in it, so another fingerprint.
-    sign "$TMP/there/$1/$zip"
-    if [ "$files" = "$zip" ]; then
+  if [ "$1" = "$NEW" ]; then
+    # Sign the zips that are there. A new one can have another fingerprint.
+    sign "$TMP/there/$NEW/$zip"
+    mkdir -p "$TMP/there/sig"
+    for file in "$TMP/there/$NEW/$zip.sig" "$(old_zip).sig"; do
+      if printf '%s\n' "$files" | grep -qxF "$(basename "$file")"; then
+        gh release download "$TAG" --repo "$repo" --pattern "$(basename "$file")" --dir "$TMP/there/sig" >&2
+        cmp "$file" "$TMP/there/sig/$(basename "$file")" >&2 || { echo "the Release $TAG in $1 has a wrong signature $(basename "$file") - stop, look at it on GitHub" >&2; return 1; }
+      else
+        printf '%s\n' "$file" >> "$TMP/missing"
+        more=yes
+      fi
+    done
+    if [ -n "$more" ]; then
       if [ "$draft" = true ]; then echo signedit; else echo sign; fi
       return
     fi
-    mkdir -p "$TMP/there/$1/sig"
-    gh release download "$TAG" --repo "$repo" --pattern "$zip.sig" --dir "$TMP/there/$1/sig" >&2
-    cmp "$TMP/there/$1/$zip.sig" "$TMP/there/$1/sig/$zip.sig" >&2 || { echo "the Release $TAG in $1 has a wrong signature - stop, look at it on GitHub" >&2; return 1; }
   fi
   if [ "$draft" = true ]; then echo edit; else echo done; fi
 }
@@ -147,8 +167,9 @@ if [ "$MODE" = "--publish" ]; then
     NAME=$(gh api "repos/$OWNER/$SLUG" --jq .name)
     [ "$NAME" = "$SLUG" ] || { echo "repository $SLUG is now called $NAME - stop, the old websites would get the wrong zip" >&2; exit 1; }
   done
-  TODO_NEW=$(todo "$NEW")
   TODO_OLD=$(todo "$OLD")
+  sign "$(old_zip)"
+  TODO_NEW=$(todo "$NEW")
   git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || git tag -a "$TAG" -m "$TAG"
   NOTES=$(awk -v v="= $VERSION =" '$0==v {f=1; next} /^= [0-9]/ {if(f) exit} f' readme.txt)
   git push "https://github.com/$OWNER/$NEW.git" HEAD "$TAG"
@@ -161,13 +182,17 @@ if [ "$MODE" = "--publish" ]; then
       continue
     fi
     FILES=("$OUT/$SLUG-$VERSION.zip")
-    [ "$SLUG" = "$OLD" ] || FILES+=("$OUT/$SLUG-$VERSION.zip.sig")
+    [ "$SLUG" = "$OLD" ] || FILES+=("$OUT/$SLUG-$VERSION.zip.sig" "$(old_zip).sig")
     if [ "$TODO" = create ]; then
       gh release create "$TAG" "${FILES[@]}" --repo "$OWNER/$SLUG" --verify-tag --title "$TAG" --notes "${NOTES:-$TAG}"
     else
       case "$TODO" in
         upload) gh release upload "$TAG" "${FILES[@]}" --repo "$OWNER/$SLUG" ;;
-        sign*) gh release upload "$TAG" "$TMP/there/$SLUG/$SLUG-$VERSION.zip.sig" --repo "$OWNER/$SLUG" ;;
+        sign*)
+          FILES=()
+          while IFS= read -r FILE; do FILES+=("$FILE"); done < "$TMP/missing"
+          gh release upload "$TAG" "${FILES[@]}" --repo "$OWNER/$SLUG"
+          ;;
       esac
       [ "$TODO" = sign ] || gh release edit "$TAG" --repo "$OWNER/$SLUG" --verify-tag --draft=false
     fi

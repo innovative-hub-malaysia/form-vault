@@ -66,9 +66,6 @@ class DFV_Import {
 	/** Its tables, without the prefix. */
 	const CF7DB_TABLES = array( 'cf7_vdata', 'cf7_vdata_entry' );
 
-	/** Its folder for the files of visitors, in the folder for uploads. */
-	const CF7DB_FILES = 'advanced-cf7-upload';
-
 	/** Date of an entry when nobody knows its date. It must not look like a new one, and the clean-up leaves it alone. */
 	const NO_DATE = '1970-01-01 00:00:00';
 
@@ -269,7 +266,7 @@ class DFV_Import {
 	 * @return bool
 	 */
 	public static function has_files( array $srcs ) {
-		return in_array( self::CF7DB[0], array_column( $srcs, 'type' ), true ) && is_dir( wp_upload_dir( null, false )['basedir'] . '/' . self::CF7DB_FILES );
+		return in_array( self::CF7DB[0], array_column( $srcs, 'type' ), true ) && DFV_Files::here();
 	}
 
 	/**
@@ -705,7 +702,7 @@ class DFV_Import {
 				if ( preg_match( '/captcha|quiz/', $key ) ) {
 					unset( $fields[ $key ] );
 				}
-			} elseif ( false !== strpos( $value, '/' . self::CF7DB_FILES . '/' ) ) {
+			} elseif ( false !== strpos( $value, '/' . DFV_Files::FOLDER . '/' ) ) {
 				foreach ( (array) $row['fields'][ $key ] as $file ) {
 					$name = $plain( pathinfo( (string) $file, PATHINFO_FILENAME ) );
 					if ( '' !== $name && 0 === strpos( $plain( wp_basename( $value ) ), $name ) ) {
@@ -826,7 +823,7 @@ class DFV_Import {
 	 *   cf7_vdata_entry  one line for each field: cf7_id (the form), data_id (= cf7_vdata.id), name, value. Besides the
 	 *                    fields of the form: submit_time and submit_ip.
 	 *
-	 * It knows no page, and nothing about the email. A file is the address of a copy in the folder CF7DB_FILES.
+	 * It knows no page, and nothing about the email. A file is the address of a copy, see DFV_Files.
 	 *
 	 * @param int $after Last data_id that was looked at.
 	 * @return array[]
