@@ -97,10 +97,13 @@ do_action( 'admin_notices' );
 $notice = trim( strip_tags( ob_get_clean() ) );
 
 if ( isset( $todo['delete'] ) ) {
-	// As uninstall_plugin() in WordPress.
-	do_action( 'pre_uninstall_plugin', $todo['delete'], array() );
-	define( 'WP_UNINSTALL_PLUGIN', isset( $todo['deleted_before'] ) ? $todo['deleted_before'] : $todo['delete'] );
-	include_once WP_PLUGIN_DIR . '/' . dirname( $todo['delete'] ) . '/uninstall.php';
+	// As uninstall_plugin() in WordPress. A list is deleted in one request, each folder before the next one.
+	foreach ( (array) $todo['delete'] as $file ) {
+		do_action( 'pre_uninstall_plugin', $file, array() );
+		defined( 'WP_UNINSTALL_PLUGIN' ) || define( 'WP_UNINSTALL_PLUGIN', isset( $todo['deleted_before'] ) ? $todo['deleted_before'] : $file );
+		include_once WP_PLUGIN_DIR . '/' . dirname( $file ) . '/uninstall.php';
+		is_array( $todo['delete'] ) && wipe( WP_PLUGIN_DIR . '/' . dirname( $file ) );
+	}
 }
 
 $update = array();

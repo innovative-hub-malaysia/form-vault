@@ -111,6 +111,24 @@ wipe( "$dir/other" );
 $r = site( $dir, array( 'active' => array(), 'delete' => $new, 'purge' => true, 'home' => $other ) );
 same( 'the other plugin was deleted: a person wanted that', array( 'gone', false ), array( $r['leads'], $r['settings'] ) );
 
+// Version 2.0.0 in the old folder and this one, both deleted in one request. The class of the first one stays loaded.
+$dir2 = ABSPATH . 'copies200';
+foreach ( array(
+	'2.0.0 first, a person wanted that'                       => array( array( $old, $new ), array(), array( 'gone', false, false ) ),
+	'this one first, a person wanted that'                    => array( array( $new, $old ), array(), array( 'gone', false, false ) ),
+	'2.0.0 first, another plugin that is off has it inside'   => array( array( $old, $new ), array( 'home' => $other ), array( 1, true, false ) ),
+	'2.0.0 works while both are deleted, a person wanted that' => array( array( $old, $new ), array( 'active' => array( $old ) ), array( 'gone', false, false ) ),
+) as $name => $one ) {
+	put_copy( $dir2, 'form-vault' );
+	exec( 'git -C ' . escapeshellarg( dirname( __DIR__ ) ) . ' archive --format=tar --prefix=divi-form-vault/ 4299fb4 | tar -x -C ' . escapeshellarg( $dir2 ) );
+	rename( "$dir2/divi-form-vault/form-vault.php", "$dir2/$old" );
+	mkdir( "$dir2/other" );
+	touch( "$dir2/$other" );
+	$r = site( $dir2, $one[1] + array( 'active' => array(), 'delete' => $one[0], 'purge' => true ) );
+	same( "both deleted at once, $name", $one[2], array( $r['leads'], $r['settings'], $r['timer'] ) );
+	wipe( $dir2 );
+}
+
 // GitHub does not answer the question for the latest release: no update then. The source archive of a tag or a branch
 // has another main file than an old website.
 put_copy( $dir, 'divi-form-vault' );

@@ -22,6 +22,12 @@ require_once __DIR__ . '/includes/class-dfv-copies.php';
 if ( DFV_Copies::another( basename( __DIR__ ) ) ) {
 	return;
 }
+// The same question about the option of DFV_Copies::HOME, without the class: when an older copy was deleted in the same
+// request, its class is loaded, and it does not know the option.
+$dfv_home = get_option( 'form_vault_home' );
+if ( is_string( $dfv_home ) && '' !== $dfv_home && dirname( $dfv_home ) !== basename( __DIR__ ) && is_file( WP_PLUGIN_DIR . '/' . $dfv_home ) ) {
+	return;
+}
 
 $dfv_settings     = get_option( 'dfv_settings', array() );
 $dfv_should_purge = is_array( $dfv_settings ) && ! empty( $dfv_settings['purge_on_uninstall'] );
@@ -49,6 +55,6 @@ delete_option( 'dfv_onboarding_pending' );
 delete_option( 'dfv_saving_since' );
 delete_option( 'dfv_delete_plan' );
 delete_option( 'dfv_cleanup_log' );
-delete_option( DFV_Copies::HOME );
+delete_option( 'form_vault_home' );
 wp_clear_scheduled_hook( 'dfv_cleanup' );
 delete_transient( 'dfv_import_result' );
