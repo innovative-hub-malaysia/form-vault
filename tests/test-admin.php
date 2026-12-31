@@ -67,6 +67,21 @@ group( 'The table is missing', static function () {
 	same( 'not for an editor', '', shown( array( 'DFV_Plugin', 'install_error_notice' ) ) );
 } );
 
+group( 'Two copies on the Plugins page', static function () {
+	$row = static function ( $file ) { return apply_filters( 'plugin_row_meta', array( 'Version 2.0.0' ), $file ); };
+	remove_filter( 'plugin_row_meta', array( 'DFV_Settings_Page', 'row_meta' ) );
+	DFV_Copies::init();
+	foreach ( array( 'form-vault/form-vault.php', 'divi-form-vault/divi-form-vault.php' ) as $i => $file ) {
+		mkdir( WP_PLUGIN_DIR . '/' . dirname( $file ), 0777, true );
+		file_put_contents( WP_PLUGIN_DIR . "/$file", '<?php' );
+		same( ( $i + 1 ) . ' copy: the folder', $i ? 'Folder: divi-form-vault' : 'Version 2.0.0', current( array_reverse( $row( $file ) ) ) );
+	}
+	same( 'the other row too', array( 'Version 2.0.0', 'Folder: form-vault' ), $row( 'form-vault/form-vault.php' ) );
+	same( 'not in the row of another plugin', array( 'Version 2.0.0' ), $row( 'akismet/akismet.php' ) );
+	wipe( WP_PLUGIN_DIR . '/form-vault' );
+	wipe( WP_PLUGIN_DIR . '/divi-form-vault' );
+} );
+
 group( 'Rights', static function () {
 	lead( array( 'a' => 'b' ) );
 	$_GET     = array( 'id' => 1, 'do' => 'delete' );

@@ -39,6 +39,23 @@ if ( ! class_exists( 'DFV_Copies', false ) ) :
 			}
 			add_action( 'pre_uninstall_plugin', array( __CLASS__, 'before_uninstall' ) );
 			add_action( 'admin_notices', array( __CLASS__, 'notice' ) );
+			add_filter( 'plugin_row_meta', array( __CLASS__, 'folder' ), 10, 2 );
+		}
+
+		/**
+		 * Two copies have the same name on the Plugins page, so say which folder each of them has.
+		 *
+		 * @param string[] $meta Texts in the row of a plugin.
+		 * @param string   $file Plugin file.
+		 * @return string[]
+		 */
+		public static function folder( $meta, $file ) {
+			$installed = self::installed();
+			if ( count( $installed ) > 1 && in_array( $file, $installed, true ) ) {
+				/* translators: %s: folder of the plugin. */
+				$meta[] = esc_html( sprintf( __( 'Folder: %s', 'form-vault' ), dirname( $file ) ) );
+			}
+			return $meta;
 		}
 
 		/**
