@@ -26,7 +26,7 @@
  * adapter never deals with them. Adding a new builder must never require a
  * core change; if it does, the core is wrong.
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 defined( 'ABSPATH' ) || exit;

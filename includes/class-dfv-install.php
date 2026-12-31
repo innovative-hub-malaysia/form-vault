@@ -9,7 +9,7 @@
  * The schema version is stored in an option so future column changes can run
  * through dbDelta on upgrade with no re-activation required.
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 defined( 'ABSPATH' ) || exit;

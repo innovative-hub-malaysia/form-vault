@@ -6,7 +6,7 @@
  * Sane defaults are baked in so a brand-new client works out of the box and
  * nothing is client-specific in code - each client is just configuration.
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 defined( 'ABSPATH' ) || exit;

@@ -1,5 +1,5 @@
 /**
- * Divi Form Vault - front-end capture.
+ * Form Vault - front-end capture.
  *
  * Three small jobs, one tiny file, no dependencies:
  *   1. ATTRIBUTION - capture UTM params + landing page + referrer into a
@@ -12,7 +12,7 @@
  *   3. GA4 - after a captured submission the server leaves a one-shot event
  *      cookie; we read it, push generate_lead to GTM/gtag, and delete it.
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 ( function () {
 	'use strict';

@@ -7,7 +7,7 @@
  * (mark spam / genuine, delete), a per-row detail view (all fields + full
  * attribution), and a CSV export that respects the active filter.
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -38,8 +38,8 @@ class DFV_Admin_List {
 		$badge = $new > 0 ? ' <span class="awaiting-mod count-' . (int) $new . '"><span class="pending-count">' . (int) $new . '</span></span>' : '';
 
 		add_menu_page(
-			__( 'Form Vault', 'divi-form-vault' ),
-			__( 'Form Vault', 'divi-form-vault' ) . $badge,
+			__( 'Form Vault', 'form-vault' ),
+			__( 'Form Vault', 'form-vault' ) . $badge,
 			self::CAP,
 			self::MENU_SLUG,
 			array( __CLASS__, 'render' ),
@@ -49,8 +49,8 @@ class DFV_Admin_List {
 
 		add_submenu_page(
 			self::MENU_SLUG,
-			__( 'Submissions', 'divi-form-vault' ),
-			__( 'Submissions', 'divi-form-vault' ),
+			__( 'Submissions', 'form-vault' ),
+			__( 'Submissions', 'form-vault' ),
 			self::CAP,
 			self::MENU_SLUG,
 			array( __CLASS__, 'render' )
@@ -96,7 +96,7 @@ class DFV_Admin_List {
 	 */
 	public static function render() {
 		if ( ! current_user_can( self::CAP ) ) {
-			wp_die( esc_html__( 'You do not have permission to view submissions.', 'divi-form-vault' ) );
+			wp_die( esc_html__( 'You do not have permission to view submissions.', 'form-vault' ) );
 		}
 
 		$view_id = isset( $_GET['view'] ) ? absint( $_GET['view'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only routing.
@@ -123,13 +123,13 @@ class DFV_Admin_List {
 		);
 
 		echo '<div class="wrap">';
-		echo '<h1 class="wp-heading-inline">' . esc_html__( 'Submissions', 'divi-form-vault' ) . '</h1> ';
-		echo '<a href="' . esc_url( $export_url ) . '" class="page-title-action">' . esc_html__( 'Export CSV', 'divi-form-vault' ) . '</a>';
+		echo '<h1 class="wp-heading-inline">' . esc_html__( 'Submissions', 'form-vault' ) . '</h1> ';
+		echo '<a href="' . esc_url( $export_url ) . '" class="page-title-action">' . esc_html__( 'Export CSV', 'form-vault' ) . '</a>';
 		echo '<hr class="wp-header-end">';
 
 		echo '<form method="get">';
 		echo '<input type="hidden" name="page" value="' . esc_attr( self::MENU_SLUG ) . '">';
-		$table->search_box( __( 'Search submissions', 'divi-form-vault' ), 'dfv' );
+		$table->search_box( __( 'Search submissions', 'form-vault' ), 'dfv' );
 		$table->display();
 		echo '</form>';
 		echo '</div>';
@@ -162,12 +162,12 @@ class DFV_Admin_List {
 		$row = DFV_Store::get( $id );
 
 		echo '<div class="wrap">';
-		echo '<h1 class="wp-heading-inline">' . esc_html__( 'Submission', 'divi-form-vault' ) . ' #' . (int) $id . '</h1> ';
-		echo '<a href="' . esc_url( admin_url( 'admin.php?page=' . self::MENU_SLUG ) ) . '" class="page-title-action">' . esc_html__( 'Back to list', 'divi-form-vault' ) . '</a>';
+		echo '<h1 class="wp-heading-inline">' . esc_html__( 'Submission', 'form-vault' ) . ' #' . (int) $id . '</h1> ';
+		echo '<a href="' . esc_url( admin_url( 'admin.php?page=' . self::MENU_SLUG ) ) . '" class="page-title-action">' . esc_html__( 'Back to list', 'form-vault' ) . '</a>';
 		echo '<hr class="wp-header-end">';
 
 		if ( ! $row ) {
-			echo '<p>' . esc_html__( 'This submission no longer exists.', 'divi-form-vault' ) . '</p></div>';
+			echo '<p>' . esc_html__( 'This submission no longer exists.', 'form-vault' ) . '</p></div>';
 			return;
 		}
 
@@ -186,12 +186,12 @@ class DFV_Admin_List {
 		);
 
 		echo '<p>';
-		echo '<a href="' . esc_url( $toggle_url ) . '" class="button">' . ( $row['is_spam'] ? esc_html__( 'Mark genuine', 'divi-form-vault' ) : esc_html__( 'Mark spam', 'divi-form-vault' ) ) . '</a> ';
-		echo '<a href="' . esc_url( $delete_url ) . '" class="button button-link-delete" onclick="return confirm(' . esc_js( wp_json_encode( __( 'Delete this submission permanently?', 'divi-form-vault' ) ) ) . ');">' . esc_html__( 'Delete', 'divi-form-vault' ) . '</a>';
+		echo '<a href="' . esc_url( $toggle_url ) . '" class="button">' . ( $row['is_spam'] ? esc_html__( 'Mark genuine', 'form-vault' ) : esc_html__( 'Mark spam', 'form-vault' ) ) . '</a> ';
+		echo '<a href="' . esc_url( $delete_url ) . '" class="button button-link-delete" onclick="return confirm(' . esc_js( wp_json_encode( __( 'Delete this submission permanently?', 'form-vault' ) ) ) . ');">' . esc_html__( 'Delete', 'form-vault' ) . '</a>';
 		echo '</p>';
 
 		// --- The form fields. ----------------------------------------------.
-		echo '<h2>' . esc_html__( 'Form fields', 'divi-form-vault' ) . '</h2>';
+		echo '<h2>' . esc_html__( 'Form fields', 'form-vault' ) . '</h2>';
 		echo '<table class="widefat striped" style="max-width:760px"><tbody>';
 		$internal = array();
 		foreach ( (array) $row['fields'] as $key => $value ) {
@@ -206,22 +206,22 @@ class DFV_Admin_List {
 		echo '</tbody></table>';
 
 		// --- Context + attribution. ----------------------------------------.
-		echo '<h2>' . esc_html__( 'Lead context', 'divi-form-vault' ) . '</h2>';
+		echo '<h2>' . esc_html__( 'Lead context', 'form-vault' ) . '</h2>';
 		echo '<table class="widefat striped" style="max-width:760px"><tbody>';
 		$meta = array(
-			__( 'Submitted', 'divi-form-vault' )       => DFV_Store::local_time( $row['submitted_at'], 'Y-m-d H:i:s' ) . ' (' . $row['submitted_at'] . ' GMT)',
-			__( 'Status', 'divi-form-vault' )          => $row['status'] . ( $row['is_spam'] ? ' / spam' : ' / genuine' ),
-			__( 'Source', 'divi-form-vault' )          => $row['source'],
-			__( 'Form', 'divi-form-vault' )            => trim( $row['form_name'] . ' ' . $row['form_id'] ),
-			__( 'Page', 'divi-form-vault' )            => trim( $row['page_title'] . ' ' . $row['page_url'] ),
-			__( 'UTM source / medium', 'divi-form-vault' )   => trim( $row['utm_source'] . ' / ' . $row['utm_medium'], ' /' ),
-			__( 'UTM campaign', 'divi-form-vault' )    => $row['utm_campaign'],
-			__( 'UTM term / content', 'divi-form-vault' )    => trim( $row['utm_term'] . ' / ' . $row['utm_content'], ' /' ),
-			__( 'Landing page', 'divi-form-vault' )    => $row['landing_page'],
-			__( 'Referrer', 'divi-form-vault' )        => $row['referrer'],
-			__( 'Device', 'divi-form-vault' )          => $row['device'],
-			__( 'IP', 'divi-form-vault' )              => $row['ip'],
-			__( 'User agent', 'divi-form-vault' )      => $row['user_agent'],
+			__( 'Submitted', 'form-vault' )       => DFV_Store::local_time( $row['submitted_at'], 'Y-m-d H:i:s' ) . ' (' . $row['submitted_at'] . ' GMT)',
+			__( 'Status', 'form-vault' )          => $row['status'] . ( $row['is_spam'] ? ' / spam' : ' / genuine' ),
+			__( 'Source', 'form-vault' )          => $row['source'],
+			__( 'Form', 'form-vault' )            => trim( $row['form_name'] . ' ' . $row['form_id'] ),
+			__( 'Page', 'form-vault' )            => trim( $row['page_title'] . ' ' . $row['page_url'] ),
+			__( 'UTM source / medium', 'form-vault' )   => trim( $row['utm_source'] . ' / ' . $row['utm_medium'], ' /' ),
+			__( 'UTM campaign', 'form-vault' )    => $row['utm_campaign'],
+			__( 'UTM term / content', 'form-vault' )    => trim( $row['utm_term'] . ' / ' . $row['utm_content'], ' /' ),
+			__( 'Landing page', 'form-vault' )    => $row['landing_page'],
+			__( 'Referrer', 'form-vault' )        => $row['referrer'],
+			__( 'Device', 'form-vault' )          => $row['device'],
+			__( 'IP', 'form-vault' )              => $row['ip'],
+			__( 'User agent', 'form-vault' )      => $row['user_agent'],
 		);
 		foreach ( $meta as $label => $value ) {
 			if ( '' === (string) $value ) {
@@ -242,7 +242,7 @@ class DFV_Admin_List {
 	 */
 	public static function handle_row_action() {
 		if ( ! current_user_can( self::CAP ) ) {
-			wp_die( esc_html__( 'You do not have permission to do this.', 'divi-form-vault' ) );
+			wp_die( esc_html__( 'You do not have permission to do this.', 'form-vault' ) );
 		}
 		check_admin_referer( self::NONCE_ACT );
 
@@ -270,7 +270,7 @@ class DFV_Admin_List {
 	 */
 	public static function handle_export() {
 		if ( ! current_user_can( self::CAP ) ) {
-			wp_die( esc_html__( 'You do not have permission to export.', 'divi-form-vault' ) );
+			wp_die( esc_html__( 'You do not have permission to export.', 'form-vault' ) );
 		}
 		check_admin_referer( self::NONCE_ACT );
 

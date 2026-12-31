@@ -6,7 +6,7 @@
  * every read goes through DFV_Store with
  * the shared filter set from DFV_Admin_List::current_filters().
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -41,13 +41,13 @@ class DFV_List_Table extends WP_List_Table {
 	public function get_columns() {
 		return array(
 			'cb'        => '<input type="checkbox" />',
-			'submitted' => __( 'Submitted', 'divi-form-vault' ),
-			'lead'      => __( 'Lead', 'divi-form-vault' ),
-			'form'      => __( 'Form', 'divi-form-vault' ),
-			'page'      => __( 'Page', 'divi-form-vault' ),
-			'campaign'  => __( 'Source / campaign', 'divi-form-vault' ),
-			'device'    => __( 'Device', 'divi-form-vault' ),
-			'state'     => __( 'Status', 'divi-form-vault' ),
+			'submitted' => __( 'Submitted', 'form-vault' ),
+			'lead'      => __( 'Lead', 'form-vault' ),
+			'form'      => __( 'Form', 'form-vault' ),
+			'page'      => __( 'Page', 'form-vault' ),
+			'campaign'  => __( 'Source / campaign', 'form-vault' ),
+			'device'    => __( 'Device', 'form-vault' ),
+			'state'     => __( 'Status', 'form-vault' ),
 		);
 	}
 
@@ -69,11 +69,11 @@ class DFV_List_Table extends WP_List_Table {
 	 */
 	protected function get_bulk_actions() {
 		return array(
-			'read'    => __( 'Mark as read', 'divi-form-vault' ),
-			'unread'  => __( 'Mark as unread', 'divi-form-vault' ),
-			'spam'    => __( 'Mark spam', 'divi-form-vault' ),
-			'genuine' => __( 'Mark genuine', 'divi-form-vault' ),
-			'delete'  => __( 'Delete permanently', 'divi-form-vault' ),
+			'read'    => __( 'Mark as read', 'form-vault' ),
+			'unread'  => __( 'Mark as unread', 'form-vault' ),
+			'spam'    => __( 'Mark spam', 'form-vault' ),
+			'genuine' => __( 'Mark genuine', 'form-vault' ),
+			'delete'  => __( 'Delete permanently', 'form-vault' ),
 		);
 	}
 
@@ -129,28 +129,28 @@ class DFV_List_Table extends WP_List_Table {
 
 		echo '<div class="alignleft actions">';
 
-		echo '<select name="form"><option value="">' . esc_html__( 'All forms', 'divi-form-vault' ) . '</option>';
+		echo '<select name="form"><option value="">' . esc_html__( 'All forms', 'form-vault' ) . '</option>';
 		foreach ( DFV_Store::distinct( 'form_id' ) as $form ) {
 			printf( '<option value="%s"%s>%s</option>', esc_attr( $form ), selected( $cur_form, $form, false ), esc_html( $form ) );
 		}
 		echo '</select>';
 
-		echo '<select name="src"><option value="">' . esc_html__( 'All sources', 'divi-form-vault' ) . '</option>';
+		echo '<select name="src"><option value="">' . esc_html__( 'All sources', 'form-vault' ) . '</option>';
 		foreach ( DFV_Store::distinct( 'utm_source' ) as $src ) {
 			printf( '<option value="%s"%s>%s</option>', esc_attr( $src ), selected( $cur_src, $src, false ), esc_html( $src ) );
 		}
 		echo '</select>';
 
 		echo '<select name="spam">';
-		echo '<option value="">' . esc_html__( 'Genuine + spam', 'divi-form-vault' ) . '</option>';
-		echo '<option value="0"' . selected( $cur_spam, '0', false ) . '>' . esc_html__( 'Genuine only', 'divi-form-vault' ) . '</option>';
-		echo '<option value="1"' . selected( $cur_spam, '1', false ) . '>' . esc_html__( 'Spam only', 'divi-form-vault' ) . '</option>';
+		echo '<option value="">' . esc_html__( 'Genuine + spam', 'form-vault' ) . '</option>';
+		echo '<option value="0"' . selected( $cur_spam, '0', false ) . '>' . esc_html__( 'Genuine only', 'form-vault' ) . '</option>';
+		echo '<option value="1"' . selected( $cur_spam, '1', false ) . '>' . esc_html__( 'Spam only', 'form-vault' ) . '</option>';
 		echo '</select>';
 
-		echo '<input type="date" name="from" value="' . esc_attr( $cur_from ) . '" aria-label="' . esc_attr__( 'From date', 'divi-form-vault' ) . '">';
-		echo '<input type="date" name="to" value="' . esc_attr( $cur_to ) . '" aria-label="' . esc_attr__( 'To date', 'divi-form-vault' ) . '">';
+		echo '<input type="date" name="from" value="' . esc_attr( $cur_from ) . '" aria-label="' . esc_attr__( 'From date', 'form-vault' ) . '">';
+		echo '<input type="date" name="to" value="' . esc_attr( $cur_to ) . '" aria-label="' . esc_attr__( 'To date', 'form-vault' ) . '">';
 
-		submit_button( __( 'Filter', 'divi-form-vault' ), '', 'filter_action', false );
+		submit_button( __( 'Filter', 'form-vault' ), '', 'filter_action', false );
 		echo '</div>';
 	}
 
@@ -210,7 +210,7 @@ class DFV_List_Table extends WP_List_Table {
 
 		$title = '<a href="' . esc_url( $view ) . '"><strong>' . esc_html( $when ) . '</strong></a>';
 		if ( 'new' === $item['status'] && ! (int) $item['is_spam'] ) {
-			$title .= ' <span class="dashicons dashicons-marker" style="color:#d63638;font-size:12px;vertical-align:middle" title="' . esc_attr__( 'New', 'divi-form-vault' ) . '"></span>';
+			$title .= ' <span class="dashicons dashicons-marker" style="color:#d63638;font-size:12px;vertical-align:middle" title="' . esc_attr__( 'New', 'form-vault' ) . '"></span>';
 		}
 
 		$delete = wp_nonce_url(
@@ -219,8 +219,8 @@ class DFV_List_Table extends WP_List_Table {
 		);
 
 		$actions = array(
-			'view'   => '<a href="' . esc_url( $view ) . '">' . esc_html__( 'View', 'divi-form-vault' ) . '</a>',
-			'delete' => '<a href="' . esc_url( $delete ) . '" onclick="return confirm(' . esc_attr( wp_json_encode( __( 'Delete this submission permanently?', 'divi-form-vault' ) ) ) . ');" style="color:#b32d2e">' . esc_html__( 'Delete', 'divi-form-vault' ) . '</a>',
+			'view'   => '<a href="' . esc_url( $view ) . '">' . esc_html__( 'View', 'form-vault' ) . '</a>',
+			'delete' => '<a href="' . esc_url( $delete ) . '" onclick="return confirm(' . esc_attr( wp_json_encode( __( 'Delete this submission permanently?', 'form-vault' ) ) ) . ');" style="color:#b32d2e">' . esc_html__( 'Delete', 'form-vault' ) . '</a>',
 		);
 		return $title . $this->row_actions( $actions );
 	}
@@ -310,12 +310,12 @@ class DFV_List_Table extends WP_List_Table {
 	 */
 	public function column_state( $item ) {
 		if ( (int) $item['is_spam'] ) {
-			return '<span style="color:#b23b2e;font-weight:600">' . esc_html__( 'Spam', 'divi-form-vault' ) . '</span>';
+			return '<span style="color:#b23b2e;font-weight:600">' . esc_html__( 'Spam', 'form-vault' ) . '</span>';
 		}
 		$labels = array(
-			'new'      => __( 'New', 'divi-form-vault' ),
-			'read'     => __( 'Read', 'divi-form-vault' ),
-			'archived' => __( 'Archived', 'divi-form-vault' ),
+			'new'      => __( 'New', 'form-vault' ),
+			'read'     => __( 'Read', 'form-vault' ),
+			'archived' => __( 'Archived', 'form-vault' ),
 		);
 		$status = isset( $labels[ $item['status'] ] ) ? $labels[ $item['status'] ] : $item['status'];
 		$color  = 'new' === $item['status'] ? '#2271b1' : '#6b645c';
@@ -337,6 +337,6 @@ class DFV_List_Table extends WP_List_Table {
 	 * Empty-state text.
 	 */
 	public function no_items() {
-		esc_html_e( 'No submissions yet. Once Divi is active, every Contact Form submission lands here automatically.', 'divi-form-vault' );
+		esc_html_e( 'No submissions yet. Once Divi is active, every Contact Form submission lands here automatically.', 'form-vault' );
 	}
 }

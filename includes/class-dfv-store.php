@@ -8,7 +8,7 @@
  * of the `ip` column in one place, and lets the storage backend change later
  * without touching callers.
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 defined( 'ABSPATH' ) || exit;

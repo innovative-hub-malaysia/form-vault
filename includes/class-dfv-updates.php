@@ -4,20 +4,26 @@
  *
  * This plugin is distributed by Innovative Hub from GitHub, NOT hosted on
  * wordpress.org. The bundled plugin-update-checker library reads the GitHub
- * Releases of the repository below and offers a new version through the
+ * Releases of the repositories below and offers a new version through the
  * normal WordPress update flow (Plugins screen notice + one-click update). It
  * owns the update-transient entry and the "View details" popup for our slug
  * and excludes the plugin from the wp.org update request, so a same-named
  * wordpress.org plugin can never be offered in its place.
+ *
+ * Two repositories, one code. A website that still has the old main file
+ * (divi-form-vault.php) must get a zip with that same file in it: WordPress
+ * switches a plugin off when its main file is gone after an update. So such a
+ * website stays with the old repository until a person moves it.
  *
  * Auto-updates are ON by default so every site picks up a Release on its own.
  * Opt out per site with the Updates setting (Settings tab), or hard-disable
  * with DFV_DISABLE_AUTO_UPDATE = true in wp-config.php (wins over the setting).
  *
  * Releasing: bump the Version header + DFV_VERSION, tag `vX.Y.Z`, and publish a
- * GitHub Release with the built zip attached (bin/build-release.sh does it).
+ * GitHub Release with the built zip attached (bin/build-release.sh does it for
+ * both repositories).
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -30,20 +36,35 @@ use YahnisElsts\PluginUpdateChecker\v5\PucFactory;
 class DFV_Updates {
 
 	/**
-	 * Public GitHub repository the updates are served from.
+	 * Where the updates of a copy come from.
+	 *
+	 * The main file decides, not the folder: only the main file must be the same after an update, and a folder can have
+	 * another name (divi-form-vault-1, divi-form-vault-main).
+	 *
+	 * @param string $file Main file of this copy.
+	 * @return array repo (address), slug, asset (pattern for the name of the zip).
 	 */
-	const REPO_URL = 'https://github.com/innovative-hub-malaysia/divi-form-vault/';
+	public static function source( $file ) {
+		$slug = DFV_Copies::OLD === basename( $file ) ? 'divi-form-vault' : 'form-vault';
+		return array(
+			'repo'  => 'https://github.com/innovative-hub-malaysia/' . $slug . '/',
+			'slug'  => $slug,
+			'asset' => '/^' . $slug . '-[\d.]+\.zip$/',
+		);
+	}
 
 	/**
-	 * Hook registration (runs on every load, independent of Divi).
+	 * Hook registration (runs on every load, with or without a form plugin).
 	 */
 	public static function init() {
 		require_once DFV_PLUGIN_DIR . 'lib/plugin-update-checker/plugin-update-checker.php';
 
-		$checker = PucFactory::buildUpdateChecker( self::REPO_URL, DFV_PLUGIN_FILE, 'divi-form-vault' );
-		// Install the zip attached to the Release, never GitHub's source archive
-		// (its top folder carries the tag name and would install as a new plugin).
-		$checker->getVcsApi()->enableReleaseAssets();
+		$source  = self::source( DFV_PLUGIN_FILE );
+		$checker = PucFactory::buildUpdateChecker( $source['repo'], DFV_PLUGIN_FILE, $source['slug'] );
+		// Only our zip attached to the Release, never GitHub's source archive (its
+		// top folder and main file are wrong, so the plugin would be switched off).
+		$api = $checker->getVcsApi();
+		$api->enableReleaseAssets( $source['asset'], $api::REQUIRE_RELEASE_ASSETS );
 
 		add_filter( 'auto_update_plugin', array( __CLASS__, 'auto_update' ), 10, 2 );
 	}

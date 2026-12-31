@@ -13,7 +13,7 @@
  *     is active. If Divi is not present we show a single admin notice and no-op
  *     the capture side rather than firing errors.
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -108,7 +108,7 @@ final class DFV_Plugin {
 	 */
 	protected function load_textdomain() {
 		load_plugin_textdomain(
-			'divi-form-vault',
+			'form-vault',
 			false,
 			dirname( DFV_PLUGIN_BASENAME ) . '/languages'
 		);
@@ -155,10 +155,10 @@ final class DFV_Plugin {
 		if ( empty( $error ) ) {
 			return;
 		}
-		echo '<div class="notice notice-error"><p><strong>Divi Form Vault:</strong> ';
+		echo '<div class="notice notice-error"><p><strong>Form Vault:</strong> ';
 		printf(
 			/* translators: %s: database error. */
-			esc_html__( 'the submissions table could not be created, so NOTHING can be stored (capture and import both fail). Database said: %s - share this with the developer. The plugin retries on every page load until it succeeds.', 'divi-form-vault' ),
+			esc_html__( 'the submissions table could not be created, so NOTHING can be stored (capture and import both fail). Database said: %s - share this with the developer. The plugin retries on every page load until it succeeds.', 'form-vault' ),
 			'<code>' . esc_html( $error ) . '</code>'
 		);
 		echo '</p></div>';
@@ -178,8 +178,8 @@ final class DFV_Plugin {
 		echo wp_kses_post(
 			sprintf(
 				/* translators: %s: plugin name. */
-				__( '<strong>%s</strong> needs the Divi theme or the Divi Builder plugin to capture Contact Form submissions. It is loaded but the live capture is inactive until Divi is enabled. Existing leads and settings remain available.', 'divi-form-vault' ),
-				'Divi Form Vault'
+				__( '<strong>%s</strong> needs the Divi theme or the Divi Builder plugin to capture Contact Form submissions. It is loaded but the live capture is inactive until Divi is enabled. Existing leads and settings remain available.', 'form-vault' ),
+				'Form Vault'
 			)
 		);
 		echo '</p></div>';

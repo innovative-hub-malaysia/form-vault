@@ -15,7 +15,7 @@
  * bars with direct labels, no chart libraries, all reads through the store
  * so figures always reconcile with the list.
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -41,8 +41,8 @@ class DFV_Admin_Analytics {
 	public static function add_menu() {
 		add_submenu_page(
 			DFV_Admin_List::MENU_SLUG,
-			__( 'Analytics', 'divi-form-vault' ),
-			__( 'Analytics', 'divi-form-vault' ),
+			__( 'Analytics', 'form-vault' ),
+			__( 'Analytics', 'form-vault' ),
 			self::CAP,
 			self::MENU_SLUG,
 			array( __CLASS__, 'render' )
@@ -54,14 +54,14 @@ class DFV_Admin_Analytics {
 	 */
 	public static function render() {
 		if ( ! current_user_can( self::CAP ) ) {
-			wp_die( esc_html__( 'You do not have permission to view analytics.', 'divi-form-vault' ) );
+			wp_die( esc_html__( 'You do not have permission to view analytics.', 'form-vault' ) );
 		}
 
 		$list_url = admin_url( 'admin.php?page=' . DFV_Admin_List::MENU_SLUG );
 		$genuine  = array( 'is_spam' => 0 );
 
 		echo '<div class="wrap">';
-		echo '<h1>' . esc_html__( 'Form Vault Analytics', 'divi-form-vault' ) . '</h1>';
+		echo '<h1>' . esc_html__( 'Form Vault Analytics', 'form-vault' ) . '</h1>';
 		self::styles();
 		echo '<div class="dfv-wrap">';
 
@@ -69,7 +69,7 @@ class DFV_Admin_Analytics {
 		$all_time = DFV_Store::count( $genuine );
 		$spam_all = DFV_Store::count( array( 'is_spam' => 1 ) );
 		if ( 0 === $all_time && 0 === $spam_all ) {
-			echo '<div class="dfv-card" style="max-width:640px;margin-top:16px"><p>' . esc_html__( 'No submissions captured yet. Once a Divi Contact Form is submitted (or the legacy import runs), this page fills in by itself.', 'divi-form-vault' ) . '</p></div></div></div>';
+			echo '<div class="dfv-card" style="max-width:640px;margin-top:16px"><p>' . esc_html__( 'No submissions captured yet. Once a Divi Contact Form is submitted (or the legacy import runs), this page fills in by itself.', 'form-vault' ) . '</p></div></div></div>';
 			return;
 		}
 
@@ -126,11 +126,11 @@ class DFV_Admin_Analytics {
 		$spam_rate = ( $spam30 + $leads30 ) > 0 ? round( $spam30 / ( $spam30 + $leads30 ) * 100 ) : 0;
 
 		echo '<div class="dfv-tiles">';
-		self::tile( number_format_i18n( $leads30 ), __( 'Leads - last 30 days', 'divi-form-vault' ), self::delta_text( $leads30 - $prev30, __( 'vs previous 30', 'divi-form-vault' ) ), $leads30 >= $prev30 );
-		self::tile( number_format_i18n( $week ), __( 'This week', 'divi-form-vault' ), self::delta_text( $week - $prev_week, __( 'vs last week', 'divi-form-vault' ) ), $week >= $prev_week );
-		self::tile( number_format_i18n( $unread ), __( 'Unread', 'divi-form-vault' ), $unread > 0 ? __( 'open the list', 'divi-form-vault' ) : __( 'all read', 'divi-form-vault' ), 0 === $unread, $list_url . '&spam=0' );
-		self::tile( $spam_rate . '%', __( 'Spam rate - 30 days', 'divi-form-vault' ), sprintf( /* translators: %d: spam count. */ __( '%d flagged', 'divi-form-vault' ), $spam30 ), $spam_rate < 30, $list_url . '&spam=1' );
-		self::tile( number_format_i18n( $all_time ), __( 'Leads - all time', 'divi-form-vault' ), '', true );
+		self::tile( number_format_i18n( $leads30 ), __( 'Leads - last 30 days', 'form-vault' ), self::delta_text( $leads30 - $prev30, __( 'vs previous 30', 'form-vault' ) ), $leads30 >= $prev30 );
+		self::tile( number_format_i18n( $week ), __( 'This week', 'form-vault' ), self::delta_text( $week - $prev_week, __( 'vs last week', 'form-vault' ) ), $week >= $prev_week );
+		self::tile( number_format_i18n( $unread ), __( 'Unread', 'form-vault' ), $unread > 0 ? __( 'open the list', 'form-vault' ) : __( 'all read', 'form-vault' ), 0 === $unread, $list_url . '&spam=0' );
+		self::tile( $spam_rate . '%', __( 'Spam rate - 30 days', 'form-vault' ), sprintf( /* translators: %d: spam count. */ __( '%d flagged', 'form-vault' ), $spam30 ), $spam_rate < 30, $list_url . '&spam=1' );
+		self::tile( number_format_i18n( $all_time ), __( 'Leads - all time', 'form-vault' ), '', true );
 		echo '</div>';
 
 		// =====================================================================
@@ -138,8 +138,8 @@ class DFV_Admin_Analytics {
 		// =====================================================================
 		if ( $stale_n > 0 ) {
 			echo '<div class="dfv-card dfv-wide dfv-attn">';
-			echo '<h2>' . esc_html( sprintf( /* translators: %d: count. */ __( 'Needs attention - %d unread leads older than 3 days', 'divi-form-vault' ), $stale_n ) ) . '</h2>';
-			echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Submitted', 'divi-form-vault' ) . '</th><th>' . esc_html__( 'Lead', 'divi-form-vault' ) . '</th><th>' . esc_html__( 'Page', 'divi-form-vault' ) . '</th></tr></thead><tbody>';
+			echo '<h2>' . esc_html( sprintf( /* translators: %d: count. */ __( 'Needs attention - %d unread leads older than 3 days', 'form-vault' ), $stale_n ) ) . '</h2>';
+			echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Submitted', 'form-vault' ) . '</th><th>' . esc_html__( 'Lead', 'form-vault' ) . '</th><th>' . esc_html__( 'Page', 'form-vault' ) . '</th></tr></thead><tbody>';
 			foreach ( $stale as $row ) {
 				$view = $list_url . '&view=' . (int) $row['id'];
 				echo '<tr>';
@@ -150,28 +150,28 @@ class DFV_Admin_Analytics {
 			}
 			echo '</tbody></table>';
 			if ( $stale_n > count( $stale ) ) {
-				echo '<p><a href="' . esc_url( $list_url . '&spam=0' ) . '">' . esc_html__( 'See all in the Submissions list', 'divi-form-vault' ) . '</a></p>';
+				echo '<p><a href="' . esc_url( $list_url . '&spam=0' ) . '">' . esc_html__( 'See all in the Submissions list', 'form-vault' ) . '</a></p>';
 			}
 			echo '</div>';
 		} else {
-			echo '<p class="dfv-allclear"><span class="dashicons dashicons-yes-alt"></span> ' . esc_html__( 'Nothing waiting - every lead older than 3 days has been read.', 'divi-form-vault' ) . '</p>';
+			echo '<p class="dfv-allclear"><span class="dashicons dashicons-yes-alt"></span> ' . esc_html__( 'Nothing waiting - every lead older than 3 days has been read.', 'form-vault' ) . '</p>';
 		}
 
 		// =====================================================================
 		// 3. Where leads come from - the core question.
 		// =====================================================================
-		echo '<h2 class="dfv-h">' . esc_html__( 'Where leads come from', 'divi-form-vault' ) . ' <span class="dfv-sub">' . esc_html__( 'all time, genuine only', 'divi-form-vault' ) . '</span></h2>';
+		echo '<h2 class="dfv-h">' . esc_html__( 'Where leads come from', 'form-vault' ) . ' <span class="dfv-sub">' . esc_html__( 'all time, genuine only', 'form-vault' ) . '</span></h2>';
 		echo '<div class="dfv-grid dfv-grid-3">';
 
 		// Top converting pages (page_id-grouped so each row can link).
 		echo '<div class="dfv-card">';
-		echo '<h2>' . esc_html__( 'Top converting pages', 'divi-form-vault' ) . '</h2>';
+		echo '<h2>' . esc_html__( 'Top converting pages', 'form-vault' ) . '</h2>';
 		$pages = array();
 		foreach ( $top_pages as $pid => $count ) {
 			$pid   = (int) $pid;
 			$label = $pid ? get_the_title( $pid ) : '';
 			if ( '' === (string) $label ) {
-				$label = $pid ? ( '#' . $pid ) : __( '(unknown page)', 'divi-form-vault' );
+				$label = $pid ? ( '#' . $pid ) : __( '(unknown page)', 'form-vault' );
 			}
 			$pages[] = array(
 				'label' => (string) $label,
@@ -184,14 +184,14 @@ class DFV_Admin_Analytics {
 
 		// Sources.
 		echo '<div class="dfv-card">';
-		echo '<h2>' . esc_html__( 'By source', 'divi-form-vault' ) . ' <span class="dfv-sub">utm_source</span></h2>';
-		self::bars( self::rows_from( $by_source, $list_url, 'src' ), $all_time, __( 'No campaign-tagged leads yet - links with utm_source will show up here.', 'divi-form-vault' ) );
+		echo '<h2>' . esc_html__( 'By source', 'form-vault' ) . ' <span class="dfv-sub">utm_source</span></h2>';
+		self::bars( self::rows_from( $by_source, $list_url, 'src' ), $all_time, __( 'No campaign-tagged leads yet - links with utm_source will show up here.', 'form-vault' ) );
 		echo '</div>';
 
 		// Campaigns.
 		echo '<div class="dfv-card">';
-		echo '<h2>' . esc_html__( 'By campaign', 'divi-form-vault' ) . ' <span class="dfv-sub">utm_campaign</span></h2>';
-		self::bars( self::rows_from( $by_camp, '', '' ), $all_time, __( 'No campaign-tagged leads yet.', 'divi-form-vault' ) );
+		echo '<h2>' . esc_html__( 'By campaign', 'form-vault' ) . ' <span class="dfv-sub">utm_campaign</span></h2>';
+		self::bars( self::rows_from( $by_camp, '', '' ), $all_time, __( 'No campaign-tagged leads yet.', 'form-vault' ) );
 		echo '</div>';
 
 		echo '</div>';
@@ -200,10 +200,10 @@ class DFV_Admin_Analytics {
 		// 4. Flow + breakdowns.
 		// =====================================================================
 		echo '<div class="dfv-card dfv-wide">';
-		echo '<h2>' . esc_html__( 'Lead flow - last 30 days', 'divi-form-vault' ) . ' <span class="dfv-sub">' . esc_html( sprintf( /* translators: %d: leads. */ __( '%d genuine leads', 'divi-form-vault' ), $leads30 ) ) . '</span></h2>';
+		echo '<h2>' . esc_html__( 'Lead flow - last 30 days', 'form-vault' ) . ' <span class="dfv-sub">' . esc_html( sprintf( /* translators: %d: leads. */ __( '%d genuine leads', 'form-vault' ), $leads30 ) ) . '</span></h2>';
 		if ( 0 === $leads30 ) {
 			// Empty-data state: a row of zero-stubs reads as a broken chart.
-			echo '<p class="dfv-sub" style="margin:18px 0 8px">' . esc_html__( 'No leads in the last 30 days. New submissions chart here day by day.', 'divi-form-vault' ) . '</p>';
+			echo '<p class="dfv-sub" style="margin:18px 0 8px">' . esc_html__( 'No leads in the last 30 days. New submissions chart here day by day.', 'form-vault' ) . '</p>';
 		} else {
 			$max = max( 1, $daily ? max( $daily ) : 1 );
 			echo '<div class="dfv-trend">';
@@ -213,28 +213,28 @@ class DFV_Admin_Analytics {
 				$h     = max( 2, (int) round( $count / $max * 88 ) );
 				// The tooltip is CSS (data-tip + ::after), not a title attribute:
 				// a title only shows after a hover delay and reads as nothing.
-				$tip = sprintf( /* translators: 1: date, 2: lead count. */ _n( '%1$s: %2$d lead', '%1$s: %2$d leads', $count, 'divi-form-vault' ), self::local_day( $i, 'M j' ), $count );
+				$tip = sprintf( /* translators: 1: date, 2: lead count. */ _n( '%1$s: %2$d lead', '%1$s: %2$d leads', $count, 'form-vault' ), self::local_day( $i, 'M j' ), $count );
 				echo '<span style="height:' . (int) $h . 'px"' . ( $count > 0 ? '' : ' class="dfv-zero"' ) . ' data-tip="' . esc_attr( $tip ) . '"><i></i></span>';
 			}
 			echo '</div>';
-			echo '<div class="dfv-axis"><span>' . esc_html( self::local_day( 29, 'M j' ) ) . '</span><span>' . esc_html__( 'today', 'divi-form-vault' ) . '</span></div>';
+			echo '<div class="dfv-axis"><span>' . esc_html( self::local_day( 29, 'M j' ) ) . '</span><span>' . esc_html__( 'today', 'form-vault' ) . '</span></div>';
 		}
 		echo '</div>';
 
 		echo '<div class="dfv-grid dfv-grid-2">';
 		echo '<div class="dfv-card">';
-		echo '<h2>' . esc_html__( 'By form', 'divi-form-vault' ) . '</h2>';
+		echo '<h2>' . esc_html__( 'By form', 'form-vault' ) . '</h2>';
 		// Link only when grouped by form_id - the list's form filter matches
 		// form_id, so linking form_name labels would filter to nothing.
-		self::bars( self::rows_from( $by_form, 'form_id' === $by_form_col ? $list_url : '', 'form' ), $all_time, __( 'No form identity on these leads yet - live captures carry it.', 'divi-form-vault' ) );
+		self::bars( self::rows_from( $by_form, 'form_id' === $by_form_col ? $list_url : '', 'form' ), $all_time, __( 'No form identity on these leads yet - live captures carry it.', 'form-vault' ) );
 		echo '</div>';
 		echo '<div class="dfv-card">';
-		echo '<h2>' . esc_html__( 'By device', 'divi-form-vault' ) . '</h2>';
+		echo '<h2>' . esc_html__( 'By device', 'form-vault' ) . '</h2>';
 		self::bars( self::rows_from( $by_device, '', '' ), $all_time );
 		echo '</div>';
 		echo '</div>';
 
-		echo '<p class="dfv-foot">' . esc_html__( 'Genuine = not flagged as spam. Every figure reads the same store and filters as the Submissions list, so the two always reconcile - click any number to see its rows.', 'divi-form-vault' ) . '</p>';
+		echo '<p class="dfv-foot">' . esc_html__( 'Genuine = not flagged as spam. Every figure reads the same store and filters as the Submissions list, so the two always reconcile - click any number to see its rows.', 'form-vault' ) . '</p>';
 		echo '</div></div>';
 	}
 
@@ -370,7 +370,7 @@ class DFV_Admin_Analytics {
 	 */
 	protected static function bars( array $rows, $total, $empty = '' ) {
 		if ( empty( $rows ) ) {
-			echo '<p class="dfv-sub">' . esc_html( '' !== $empty ? $empty : __( 'No data yet.', 'divi-form-vault' ) ) . '</p>';
+			echo '<p class="dfv-sub">' . esc_html( '' !== $empty ? $empty : __( 'No data yet.', 'form-vault' ) ) . '</p>';
 			return;
 		}
 		$max = 0;

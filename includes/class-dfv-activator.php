@@ -6,7 +6,7 @@
  * options. It touches nothing that belongs to Divi, the theme, or any other
  * plugin.
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 defined( 'ABSPATH' ) || exit;

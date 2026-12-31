@@ -15,7 +15,7 @@
  *   - filter `dfv_capture_is_spam`    : return true to flag the row as spam (Stage 4).
  *   - action `dfv_submission_captured`: fires with ($id, $row) after insert (GA4 rides this).
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 defined( 'ABSPATH' ) || exit;

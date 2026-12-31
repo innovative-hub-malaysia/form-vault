@@ -28,7 +28,7 @@
  *   - Read-only on the old data: never deletes or mutates it (reversible).
  *   - Old rows get NO attribution (the old plugin never captured it).
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -177,7 +177,7 @@ class DFV_Import {
 				'imported' => 0,
 				'skipped'  => 0,
 				'total'    => 0,
-				'error'    => __( 'No old "Divi Contact Form DB" data was detected.', 'divi-form-vault' ),
+				'error'    => __( 'No old "Divi Contact Form DB" data was detected.', 'form-vault' ),
 			);
 		}
 

@@ -8,11 +8,17 @@
  * PDPA deletion is meant to be a deliberate act). Only when the admin has
  * explicitly opted in do we drop the table and remove options.
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 // Exit if not called by WordPress uninstall.
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
+
+// Another copy of this plugin is still here (the old or the new folder): it goes on with the same leads and settings.
+require_once __DIR__ . '/includes/class-dfv-copies.php';
+if ( DFV_Copies::installed( basename( __DIR__ ) . '/' . basename( WP_UNINSTALL_PLUGIN ) ) ) {
+	return;
+}
 
 $dfv_settings     = get_option( 'dfv_settings', array() );
 $dfv_should_purge = is_array( $dfv_settings ) && ! empty( $dfv_settings['purge_on_uninstall'] );
@@ -22,7 +28,9 @@ if ( ! $dfv_should_purge ) {
 }
 
 // Drop our custom table.
-require_once plugin_dir_path( __FILE__ ) . 'includes/class-dfv-install.php';
+if ( ! class_exists( 'DFV_Install', false ) ) {
+	require_once __DIR__ . '/includes/class-dfv-install.php';
+}
 DFV_Install::drop_table();
 
 // Remove our options.

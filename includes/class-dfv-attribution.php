@@ -16,7 +16,7 @@
  *               JSON as `_first_touch` - visible in the submission detail,
  *               no schema change needed.
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 defined( 'ABSPATH' ) || exit;

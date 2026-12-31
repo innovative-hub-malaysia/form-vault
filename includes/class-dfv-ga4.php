@@ -19,7 +19,7 @@
  *      carries the payload to the next page view, where the script reads it,
  *      fires, and deletes it.
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 defined( 'ABSPATH' ) || exit;

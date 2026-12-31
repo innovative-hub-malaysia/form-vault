@@ -7,7 +7,7 @@
  * hooks, not loading them is enough to stop capturing. Data removal happens
  * only on uninstall, and only when the admin has opted in (see uninstall.php).
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 defined( 'ABSPATH' ) || exit;

@@ -21,7 +21,7 @@
  *   3. HEURISTICS - cheap tells (link stuffing, bbcode, no letters) for the
  *      bots that pass 1 and 2.
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 defined( 'ABSPATH' ) || exit;

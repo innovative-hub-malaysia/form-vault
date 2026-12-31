@@ -23,7 +23,7 @@
  * The notification email remains entirely Divi's job; this adapter runs
  * regardless of whether that email succeeds - that is the resilience win.
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 defined( 'ABSPATH' ) || exit;

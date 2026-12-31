@@ -8,7 +8,7 @@
  * not possible a clear manual-deactivation notice is shown instead. The old
  * data is always left intact.
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -48,22 +48,22 @@ class DFV_Onboarding {
 			$imported = isset( $result['imported'] ) ? (int) $result['imported'] : 0;
 			$skipped  = isset( $result['skipped'] ) ? (int) $result['skipped'] : 0;
 
-			echo '<div class="notice ' . ( $imported > 0 ? 'notice-success' : 'notice-warning' ) . ' is-dismissible"><p><strong>Divi Form Vault:</strong> ';
+			echo '<div class="notice ' . ( $imported > 0 ? 'notice-success' : 'notice-warning' ) . ' is-dismissible"><p><strong>Form Vault:</strong> ';
 			printf(
 				/* translators: 1: imported, 2: already imported, 3: unmappable, 4: failed. */
-				esc_html__( 'Import finished - %1$d imported · %2$d already imported · %3$d unmappable · %4$d insert-failed.', 'divi-form-vault' ),
+				esc_html__( 'Import finished - %1$d imported · %2$d already imported · %3$d unmappable · %4$d insert-failed.', 'form-vault' ),
 				$imported,
 				isset( $result['dup'] ) ? (int) $result['dup'] : 0,
 				isset( $result['unmappable'] ) ? (int) $result['unmappable'] : 0,
 				isset( $result['failed'] ) ? (int) $result['failed'] : 0
 			);
 			if ( 0 === $imported && $skipped > 0 ) {
-				echo ' ' . esc_html__( 'See "Why rows were skipped" under Settings > Data & Privacy > Legacy import.', 'divi-form-vault' );
+				echo ' ' . esc_html__( 'See "Why rows were skipped" under Settings > Data & Privacy > Legacy import.', 'form-vault' );
 			}
 			if ( ! empty( $result['deactivated'] ) ) {
-				echo ' ' . esc_html__( 'The old plugin has been deactivated. Its data was left untouched as a fallback.', 'divi-form-vault' );
+				echo ' ' . esc_html__( 'The old plugin has been deactivated. Its data was left untouched as a fallback.', 'form-vault' );
 			} elseif ( DFV_Import::legacy_plugin_file() ) {
-				echo ' <strong>' . esc_html__( 'Please deactivate the old "Divi Contact Form DB" plugin manually (Plugins screen) - it could not be deactivated automatically.', 'divi-form-vault' ) . '</strong>';
+				echo ' <strong>' . esc_html__( 'Please deactivate the old "Divi Contact Form DB" plugin manually (Plugins screen) - it could not be deactivated automatically.', 'form-vault' ) . '</strong>';
 			}
 			echo '</p></div>';
 			return;
@@ -93,17 +93,17 @@ class DFV_Onboarding {
 		$import_url  = wp_nonce_url( admin_url( 'admin-post.php?action=dfv_run_import' ), self::NONCE_ACT );
 		$dismiss_url = wp_nonce_url( admin_url( 'admin-post.php?action=dfv_dismiss_onboarding' ), self::NONCE_ACT );
 
-		echo '<div class="notice notice-info"><p><strong>Divi Form Vault:</strong> ';
+		echo '<div class="notice notice-info"><p><strong>Form Vault:</strong> ';
 		printf(
 			/* translators: 1: submissions count, 2: storage kind (table/cpt), 3: storage name. */
-			esc_html__( 'Found %1$d submissions from the old "Divi Contact Form DB" plugin (%2$s: %3$s). Import them into the vault? The old data stays untouched and re-running never duplicates.', 'divi-form-vault' ),
+			esc_html__( 'Found %1$d submissions from the old "Divi Contact Form DB" plugin (%2$s: %3$s). Import them into the vault? The old data stays untouched and re-running never duplicates.', 'form-vault' ),
 			(int) $src['count'],
 			esc_html( $src['type'] ),
 			esc_html( $src['name'] )
 		);
 		echo '</p><p>';
-		echo '<a href="' . esc_url( $import_url ) . '" class="button button-primary">' . esc_html__( 'Import now', 'divi-form-vault' ) . '</a> ';
-		echo '<a href="' . esc_url( $dismiss_url ) . '" class="button">' . esc_html__( 'Not now', 'divi-form-vault' ) . '</a>';
+		echo '<a href="' . esc_url( $import_url ) . '" class="button button-primary">' . esc_html__( 'Import now', 'form-vault' ) . '</a> ';
+		echo '<a href="' . esc_url( $dismiss_url ) . '" class="button">' . esc_html__( 'Not now', 'form-vault' ) . '</a>';
 		echo '</p></div>';
 	}
 
@@ -112,7 +112,7 @@ class DFV_Onboarding {
 	 */
 	public static function handle_import() {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to run the import.', 'divi-form-vault' ) );
+			wp_die( esc_html__( 'You do not have permission to run the import.', 'form-vault' ) );
 		}
 		check_admin_referer( self::NONCE_ACT );
 
@@ -134,7 +134,7 @@ class DFV_Onboarding {
 	 */
 	public static function handle_dismiss() {
 		if ( ! current_user_can( 'manage_options' ) ) {
-			wp_die( esc_html__( 'You do not have permission to do this.', 'divi-form-vault' ) );
+			wp_die( esc_html__( 'You do not have permission to do this.', 'form-vault' ) );
 		}
 		check_admin_referer( self::NONCE_ACT );
 		delete_option( self::PENDING_OPTION );
