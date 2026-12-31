@@ -175,7 +175,7 @@ class DFV_Cleanup {
 		echo esc_html(
 			sprintf(
 				/* translators: 1: time, for example 5 years, 2: date, 3: number of submissions. */
-				__( 'leads older than %1$s will be deleted, starting on %2$s. On that day this is the number of submissions that are too old: %3$s. Until then nothing is deleted. You can export them, or choose another time.', 'form-vault' ),
+				__( 'leads older than %1$s will be deleted, starting on %2$s. Submissions that will be too old on that day: %3$s. Until then nothing is deleted. You can export them, or choose another time.', 'form-vault' ),
 				$choices[ $years ],
 				DFV_Store::local_time( gmdate( 'Y-m-d H:i:s', $start ), 'Y-m-d' ),
 				number_format_i18n( $count )

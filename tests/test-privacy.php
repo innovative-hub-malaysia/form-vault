@@ -69,7 +69,7 @@ group( 'Website from 1.x', static function () {
 	do_action( 'dfv_cleanup' );
 	same( 'nothing is deleted today', 3, count( left() ) );
 	$notice = shown( 'do_action', 'admin_notices' );
-	same( 'notice: time, date, number on that day', 1, preg_match( '/older than 5 years will be deleted, starting on ' . ( new DateTimeImmutable( "@$start" ) )->setTimezone( wp_timezone() )->format( 'Y-m-d' ) . '\..*too old: 2\./', $notice ) );
+	same( 'notice: time, date, number on that day', 1, preg_match( '/older than 5 years will be deleted, starting on ' . ( new DateTimeImmutable( "@$start" ) )->setTimezone( wp_timezone() )->format( 'Y-m-d' ) . '\..*too old on that day: 2\./', $notice ) );
 	same( 'notice: export and setting', array( true, true ), array( false !== strpos( $notice, 'action=dfv_export_csv' ), false !== strpos( $notice, 'page=dfv-settings' ) ) );
 	$_GET = array( 'tab' => 'data' );
 	same( 'the settings page says it too', true, false !== strpos( shown( array( 'DFV_Settings_Page', 'render' ) ), 'Until then nothing is deleted.' ) );
