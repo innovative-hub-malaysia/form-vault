@@ -538,6 +538,19 @@ class DFV_Import {
 	}
 
 	/**
+	 * Are these two copies of one enquiry? Every text of one is in the other.
+	 *
+	 * @param array $a Fields.
+	 * @param array $b Fields.
+	 * @return bool
+	 */
+	public static function same_texts( array $a, array $b ) {
+		$a = self::texts( $a );
+		$b = self::texts( $b );
+		return $a && $b && ( ! array_diff( $a, $b ) || ! array_diff( $b, $a ) );
+	}
+
+	/**
 	 * The texts of the fields as Form Vault cleans them, without empty ones. "-" is what the old plugin wrote for a field
 	 * that was not sent.
 	 *

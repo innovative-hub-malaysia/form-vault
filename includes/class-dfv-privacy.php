@@ -71,7 +71,7 @@ class DFV_Privacy {
 		foreach ( $found['own'] as $row ) {
 			$data = array();
 			foreach ( $row['fields'] as $name => $value ) {
-				if ( '_mail' !== $name ) {
+				if ( '_mail' !== $name && '_double' !== $name ) {
 					$data[] = array(
 						'name'  => ltrim( (string) $name, '_' ),
 						'value' => is_array( $value ) ? implode( ', ', array_map( 'strval', $value ) ) : (string) $value,

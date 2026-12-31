@@ -848,6 +848,19 @@ class DFV_Store {
 			$values[]  = self::local_day_edge_to_gmt( $args['date_to'], '23:59:59' );
 		}
 
+		if ( ! empty( $args['seconds'] ) ) {
+			$clauses[] = 'submitted_at IN ( ' . implode( ', ', array_fill( 0, count( $args['seconds'] ), '%s' ) ) . ' )';
+			foreach ( $args['seconds'] as $second ) {
+				$values[] = gmdate( 'Y-m-d H:i:s', $second );
+			}
+		}
+
+		if ( ! empty( $args['unsent'] ) ) {
+			// Marks in the JSON of the fields. A quote that a visitor writes has a backslash there, so this is no text of a visitor.
+			$clauses[] = '(fields LIKE %s OR fields LIKE %s OR fields LIKE %s) AND fields NOT LIKE %s';
+			array_push( $values, '%"_mail":"failed"%', '%"_mail":"unknown"%', '%"_mail":"stopped"%', '%"_double":%' );
+		}
+
 		if ( ! empty( $args['search'] ) ) {
 			global $wpdb;
 			$like      = '%' . $wpdb->esc_like( (string) $args['search'] ) . '%';

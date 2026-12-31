@@ -130,6 +130,7 @@ class DFV_List_Table extends WP_List_Table {
 		$cur_form = isset( $_GET['form'] ) ? sanitize_text_field( wp_unslash( $_GET['form'] ) ) : '';
 		$cur_src  = isset( $_GET['src'] ) ? sanitize_text_field( wp_unslash( $_GET['src'] ) ) : '';
 		$cur_spam = isset( $_GET['spam'] ) ? sanitize_text_field( wp_unslash( $_GET['spam'] ) ) : '';
+		$cur_mail = isset( $_GET['mail'] ) ? sanitize_text_field( wp_unslash( $_GET['mail'] ) ) : '';
 		$cur_from = isset( $_GET['from'] ) ? sanitize_text_field( wp_unslash( $_GET['from'] ) ) : '';
 		$cur_to   = isset( $_GET['to'] ) ? sanitize_text_field( wp_unslash( $_GET['to'] ) ) : '';
 		// phpcs:enable
@@ -153,6 +154,11 @@ class DFV_List_Table extends WP_List_Table {
 		echo '<option value="0"' . selected( $cur_spam, '0', false ) . '>' . esc_html__( 'Genuine only', 'form-vault' ) . '</option>';
 		echo '<option value="1"' . selected( $cur_spam, '1', false ) . '>' . esc_html__( 'Spam only', 'form-vault' ) . '</option>';
 		echo '<option value="2"' . selected( $cur_spam, '2', false ) . '>' . esc_html__( 'Tests only', 'form-vault' ) . '</option>';
+		echo '</select>';
+
+		echo '<select name="mail">';
+		echo '<option value="">' . esc_html__( 'Sent by email or not', 'form-vault' ) . '</option>';
+		echo '<option value="unsent"' . selected( $cur_mail, 'unsent', false ) . '>' . esc_html__( 'Not sent by email', 'form-vault' ) . '</option>';
 		echo '</select>';
 
 		echo '<input type="date" name="from" value="' . esc_attr( $cur_from ) . '" aria-label="' . esc_attr__( 'From date', 'form-vault' ) . '">';
@@ -343,6 +349,10 @@ class DFV_List_Table extends WP_List_Table {
 	public function column_state( $item ) {
 		$mail = isset( $item['fields']['_mail'] ) ? $item['fields']['_mail'] : '';
 		$note = in_array( $mail, array( 'failed', 'unknown', 'stopped' ), true ) ? '<br><span style="color:#b23b2e" title="' . esc_attr( DFV_Admin_List::mail_label( $mail ) ) . '">' . ( 'unknown' === $mail ? esc_html__( 'Email not certain', 'form-vault' ) : esc_html__( 'Email not sent', 'form-vault' ) ) . '</span>' : '';
+		if ( isset( $item['fields']['_double'] ) ) {
+			/* translators: %d: number of the other lead. */
+			$note .= '<br><small>' . esc_html( sprintf( __( 'Saved twice, see number %d', 'form-vault' ), $item['fields']['_double'] ) ) . '</small>';
+		}
 		return $this->chip( $item ) . $note;
 	}
 

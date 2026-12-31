@@ -1,6 +1,7 @@
 <?php
 /**
- * Public functions for other plugins, for example GuardNgin. They only read, except form_vault_import_step().
+ * Public functions for other plugins, for example GuardNgin. They only read, except form_vault_import_step() and
+ * form_vault_mark_unsent().
  *
  * Use them with function_exists(), and not before the hook `init`. Not in the main file: PHP declares a function there
  * even when the file stops at its first lines, and then a second copy of this plugin would be a fatal error.
@@ -110,4 +111,28 @@ function form_vault_import_step() {
 		}
 	}
 	return form_vault_import_status() + array( 'ok' => $ok );
+}
+
+/**
+ * Mark leads whose email did not go out. The list has a filter "Not sent by email" for them, and the CSV too.
+ *
+ * Leads of Contact Form 7 have this mark from the start. A lead that is known as sent, spam and tests stay as they are.
+ * It does not ask who calls.
+ *
+ * @param int[] $times Unix times: every lead that was saved in one of these seconds.
+ * @param int   $id    Or the number of one lead, from the action dfv_submission_captured.
+ * @return int How many enquiries have the mark now. Two copies of the old plugin count once.
+ */
+function form_vault_mark_unsent( array $times, $id = 0 ) {
+	if ( ! class_exists( 'DFV_Store', false ) || ! DFV_Install::table_exists() ) {
+		return 0;
+	}
+	require_once DFV_PLUGIN_DIR . 'includes/class-dfv-import.php';
+	require_once DFV_PLUGIN_DIR . 'includes/class-dfv-unsent.php';
+	$row = $id ? DFV_Store::get( $id ) : null;
+	if ( $row && DFV_Store::LEAD === (int) $row['is_spam'] && ( ! isset( $row['fields']['_mail'] ) || 'failed' === $row['fields']['_mail'] ) ) {
+		DFV_Unsent::one( $row );
+		return 1;
+	}
+	return DFV_Unsent::mark( $times );
 }

@@ -74,6 +74,9 @@ class DFV_Admin_List {
 		if ( isset( $_GET['spam'] ) && '' !== $_GET['spam'] ) {
 			$args['is_spam'] = absint( $_GET['spam'] );
 		}
+		if ( isset( $_GET['mail'] ) && 'unsent' === $_GET['mail'] ) {
+			$args['unsent'] = true;
+		}
 		if ( ! empty( $_GET['pg'] ) ) {
 			// Page filter - no dropdown; reached via Analytics "top pages" links.
 			$args['page_id'] = absint( $_GET['pg'] );
@@ -143,7 +146,7 @@ class DFV_Admin_List {
 	 */
 	protected static function export_args() {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended
-		$keep = array( 'form', 'src', 'spam', 'from', 'to', 's', 'pg' );
+		$keep = array( 'form', 'src', 'spam', 'mail', 'from', 'to', 's', 'pg' );
 		$args = array();
 		foreach ( $keep as $key ) {
 			if ( isset( $_GET[ $key ] ) && '' !== $_GET[ $key ] ) {
@@ -203,7 +206,8 @@ class DFV_Admin_List {
 		echo '<table class="widefat striped dfv-lead" style="max-width:760px"><tbody>';
 		$internal = array();
 		$mail     = isset( $row['fields']['_mail'] ) ? self::mail_label( $row['fields']['_mail'] ) : '';
-		unset( $row['fields']['_mail'] );
+		$double   = isset( $row['fields']['_double'] ) ? (int) $row['fields']['_double'] : '';
+		unset( $row['fields']['_mail'], $row['fields']['_double'] );
 		foreach ( (array) $row['fields'] as $key => $value ) {
 			if ( '_' === substr( (string) $key, 0, 1 ) ) {
 				$internal[ $key ] = $value;
@@ -222,6 +226,7 @@ class DFV_Admin_List {
 			__( 'Submitted', 'form-vault' )       => DFV_Store::local_time( $row['submitted_at'], 'Y-m-d H:i:s' ) . ' (' . $row['submitted_at'] . ' GMT)',
 			__( 'Status', 'form-vault' )          => $row['status'] . ' / ' . self::kind_label( $row['is_spam'] ),
 			__( 'Email of the form', 'form-vault' ) => $mail,
+			__( 'Saved twice by the old plugin, the first one is number', 'form-vault' ) => $double,
 			__( 'Source', 'form-vault' )          => $row['source'],
 			__( 'Form', 'form-vault' )            => trim( DFV_Store::form_label( $row, DFV_Store::form_names() ) . ' ' . $row['form_id'] ),
 			__( 'Page', 'form-vault' )            => trim( $row['page_title'] . ' ' . $row['page_url'] ),
