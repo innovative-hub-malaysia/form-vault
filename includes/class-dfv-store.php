@@ -19,6 +19,13 @@ defined( 'ABSPATH' ) || exit;
 class DFV_Store {
 
 	/**
+	 * Values of the column `is_spam`. A form test is neither a lead nor spam, and every figure asks for 0 or 1.
+	 */
+	const LEAD = 0;
+	const SPAM = 1;
+	const TEST = 2;
+
+	/**
 	 * Writable columns mapped to their $wpdb format specifier. `id` is omitted
 	 * (auto-increment). Anything not in this map is rejected on write.
 	 *
@@ -67,7 +74,7 @@ class DFV_Store {
 
 		// Normalise the two special columns before whitelisting.
 		if ( isset( $data['fields'] ) && is_array( $data['fields'] ) ) {
-			$data['fields'] = wp_json_encode( $data['fields'] );
+			$data['fields'] = self::encode( $data['fields'] );
 		}
 		if ( isset( $data['ip'] ) && '' !== $data['ip'] && is_string( $data['ip'] ) ) {
 			$packed      = @inet_pton( $data['ip'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- invalid IP returns false, handled next line.
@@ -85,7 +92,7 @@ class DFV_Store {
 			if ( ! array_key_exists( $col, $data ) ) {
 				continue;
 			}
-			$row[ $col ] = $data[ $col ];
+			$row[ $col ] = self::fit( $col, $data[ $col ] );
 			$formats[]   = $format;
 		}
 
@@ -94,8 +101,51 @@ class DFV_Store {
 		}
 
 		$ok = $wpdb->insert( DFV_Install::table_name(), $row, $formats ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		if ( false === $ok ) {
+			// WordPress refuses the whole row when one text has a character that the table cannot hold, for example an
+			// emoji in the title of the page. The lead is worth more than that character. The fields are safe: JSON
+			// has only plain characters here.
+			foreach ( $row as $col => $value ) {
+				if ( 'ip' !== $col && is_string( $value ) ) {
+					$row[ $col ] = preg_replace( '/[^\x20-\x7E]/', '', $value );
+				}
+			}
+			$ok = $wpdb->insert( DFV_Install::table_name(), $row, $formats ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
 
 		return ( false === $ok ) ? false : (int) $wpdb->insert_id;
+	}
+
+	/**
+	 * The fields as JSON. A broken character is replaced, it never costs the lead.
+	 *
+	 * @param array $fields Fields.
+	 * @return string
+	 */
+	protected static function encode( array $fields ) {
+		$json = wp_json_encode( $fields );
+		return false !== $json ? $json : (string) wp_json_encode( $fields, JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR );
+	}
+
+	/**
+	 * Cut a text to the size of its column. WordPress and MySQL refuse the whole row for one text that is too long.
+	 *
+	 * @param string $col   Column.
+	 * @param mixed  $value Value.
+	 * @return mixed
+	 */
+	protected static function fit( $col, $value ) {
+		if ( ! is_string( $value ) || in_array( $col, array( 'fields', 'ip', 'submitted_at' ), true ) ) {
+			return $value;
+		}
+		$short = array(
+			'source' => 32,
+			'device' => 32,
+			'status' => 20,
+		);
+		$long  = array( 'page_url', 'page_title', 'landing_page', 'referrer', 'user_agent' );
+		$max   = isset( $short[ $col ] ) ? $short[ $col ] : ( in_array( $col, $long, true ) ? 10000 : 191 );
+		return mb_substr( $value, 0, $max, 'UTF-8' );
 	}
 
 	/**
@@ -122,7 +172,7 @@ class DFV_Store {
 	 *     @type string $source       Adapter key.
 	 *     @type string $form_id      Form id.
 	 *     @type int    $page_id      Page id.
-	 *     @type int    $is_spam      0 or 1.
+	 *     @type int    $is_spam      0 lead, 1 spam, 2 form test.
 	 *     @type string $status       new|read|archived.
 	 *     @type string $utm_source   UTM source.
 	 *     @type string $utm_campaign UTM campaign.
@@ -199,7 +249,7 @@ class DFV_Store {
 		$formats = array();
 
 		if ( isset( $fields['fields'] ) && is_array( $fields['fields'] ) ) {
-			$fields['fields'] = wp_json_encode( $fields['fields'] );
+			$fields['fields'] = self::encode( $fields['fields'] );
 		}
 		if ( isset( $fields['ip'] ) && '' !== $fields['ip'] && is_string( $fields['ip'] ) ) {
 			$packed        = @inet_pton( $fields['ip'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
@@ -210,7 +260,7 @@ class DFV_Store {
 			if ( ! array_key_exists( $col, $fields ) ) {
 				continue;
 			}
-			$set[ $col ] = $fields[ $col ];
+			$set[ $col ] = self::fit( $col, $fields[ $col ] );
 			$formats[]   = $format;
 		}
 
@@ -232,6 +282,157 @@ class DFV_Store {
 		global $wpdb;
 		$ok = $wpdb->delete( DFV_Install::table_name(), array( 'id' => (int) $id ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		return ( false !== $ok );
+	}
+
+	/**
+	 * Delete submissions older than a number of days. For the daily clean-up only.
+	 *
+	 * @param int  $days       Days, at least 7. Anything else deletes nothing.
+	 * @param bool $only_tests Only form tests.
+	 * @return int Number of rows deleted.
+	 */
+	public static function delete_older( $days, $only_tests = false ) {
+		global $wpdb;
+		if ( ! is_int( $days ) || $days < 7 ) {
+			return 0;
+		}
+		$table = DFV_Install::table_name();
+		$sql   = $wpdb->prepare( "DELETE FROM {$table} WHERE submitted_at < %s", gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		if ( $only_tests ) {
+			$sql .= $wpdb->prepare( ' AND is_spam = %d', self::TEST );
+		}
+		return (int) $wpdb->query( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+	}
+
+	/**
+	 * How many submissions are older than a number of days, tests not counted, and when the oldest one came.
+	 *
+	 * @param int $days Days.
+	 * @return array count (int), oldest (GMT date, empty when there is none).
+	 */
+	public static function age( $days = 0 ) {
+		global $wpdb;
+		$table = DFV_Install::table_name();
+		$sql   = $wpdb->prepare( "SELECT COUNT(*) AS c, MIN(submitted_at) AS o FROM {$table} WHERE is_spam <> %d AND submitted_at < %s", self::TEST, gmdate( 'Y-m-d H:i:s', time() - (int) $days * DAY_IN_SECONDS ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$row   = $wpdb->get_row( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+		return array(
+			'count'  => isset( $row['c'] ) ? (int) $row['c'] : 0,
+			'oldest' => isset( $row['o'] ) ? (string) $row['o'] : '',
+		);
+	}
+
+	/**
+	 * Figures for form_vault_status(). Only leads, only numbers.
+	 *
+	 * @return array|null leads_30_days, last_lead, oldest_lead. Null when the table cannot be read.
+	 */
+	public static function numbers() {
+		global $wpdb;
+		$table = DFV_Install::table_name();
+		$sql   = $wpdb->prepare( "SELECT MIN(submitted_at) AS oldest, MAX(submitted_at) AS last, SUM(CASE WHEN submitted_at >= %s THEN 1 ELSE 0 END) AS month FROM {$table} WHERE is_spam = %d", gmdate( 'Y-m-d H:i:s', time() - 30 * DAY_IN_SECONDS ), self::LEAD ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$row   = $wpdb->get_row( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+		if ( ! is_array( $row ) ) {
+			return null;
+		}
+		return array(
+			'leads_30_days' => (int) $row['month'],
+			'last_lead'     => self::unix( $row['last'] ),
+			'oldest_lead'   => self::unix( $row['oldest'] ),
+		);
+	}
+
+	/**
+	 * Is there a test of this form since a moment?
+	 *
+	 * @param string $form_id Form id.
+	 * @param int    $since   Unix time.
+	 * @return bool
+	 */
+	public static function has_test( $form_id, $since ) {
+		global $wpdb;
+		$table = DFV_Install::table_name();
+		$sql   = $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE is_spam = %d AND form_id = %s AND submitted_at >= %s", self::TEST, $form_id, gmdate( 'Y-m-d H:i:s', $since ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		return (int) $wpdb->get_var( $sql ) > 0; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+	}
+
+	/**
+	 * When the first submission was saved that came in live, not through the import.
+	 *
+	 * @return int Unix time, 0 = none.
+	 */
+	public static function first_live() {
+		global $wpdb;
+		$table = DFV_Install::table_name();
+		return self::unix( $wpdb->get_var( "SELECT MIN(submitted_at) FROM {$table} WHERE source <> 'legacy'" ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+	}
+
+	/**
+	 * A stored date as Unix time.
+	 *
+	 * @param mixed $gmt GMT date.
+	 * @return int 0 when there is none.
+	 */
+	protected static function unix( $gmt ) {
+		$time = is_string( $gmt ) && '' !== $gmt ? strtotime( $gmt . ' UTC' ) : false;
+		return $time && $time > 0 ? $time : 0;
+	}
+
+	/**
+	 * All submissions of one person: one field is exactly this address, or it was sent by the user with this address.
+	 *
+	 * @param string $email Email address.
+	 * @return array List of decoded rows, tests and spam too.
+	 */
+	public static function of_person( $email ) {
+		global $wpdb;
+		$email = strtolower( trim( (string) $email ) );
+		if ( ! is_email( $email ) ) {
+			return array();
+		}
+		$user  = get_user_by( 'email', $email );
+		$user  = $user ? (int) $user->ID : 0;
+		$table = DFV_Install::table_name();
+		// The database only makes a first choice, because "ann@example.com" is also a part of "joann@example.com".
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE ( user_id > 0 AND user_id = %d ) OR fields LIKE %s ORDER BY id ASC", $user, '%' . $wpdb->esc_like( self::in_json( $email ) ) . '%' ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$out  = array();
+		foreach ( (array) $rows as $row ) {
+			$row  = self::decode_row( $row );
+			$mine = $user && $user === (int) $row['user_id'];
+			foreach ( $row['fields'] as $value ) {
+				foreach ( (array) $value as $one ) {
+					$mine = $mine || ( is_scalar( $one ) && strtolower( trim( (string) $one ) ) === $email );
+				}
+			}
+			if ( $mine ) {
+				$out[] = $row;
+			}
+		}
+		return $out;
+	}
+
+	/**
+	 * A text as it looks inside the JSON of the fields, where every letter outside of English is written as a code.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	protected static function in_json( $text ) {
+		return trim( (string) wp_json_encode( (string) $text ), '"' );
+	}
+
+	/**
+	 * Name of each form, for the filter above the list.
+	 *
+	 * @return array Form id => name, or the id when the form has no name.
+	 */
+	public static function forms() {
+		global $wpdb;
+		$table = DFV_Install::table_name();
+		$out   = array();
+		foreach ( (array) $wpdb->get_results( "SELECT form_id, MAX(form_name) AS form_name FROM {$table} WHERE form_id <> '' GROUP BY form_id ORDER BY form_id ASC", ARRAY_A ) as $row ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+			$out[ (string) $row['form_id'] ] = '' !== (string) $row['form_name'] ? $row['form_name'] : $row['form_id'];
+		}
+		return $out;
 	}
 
 	/**
@@ -267,6 +468,14 @@ class DFV_Store {
 			$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 			$wpdb->query( "DELETE FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 			return $count;
+		}
+
+		// A day that does not exist makes MySQL compare with 0000-00-00 or with nothing, depending on its version. Then
+		// "from" would let everything through.
+		foreach ( array( 'date_from', 'date_to' ) as $edge ) {
+			if ( isset( $args[ $edge ] ) && ! self::is_day( $args[ $edge ] ) ) {
+				return 0;
+			}
 		}
 
 		list( $where_sql, $where_args ) = self::build_where( $args );
@@ -401,14 +610,25 @@ class DFV_Store {
 		if ( ! empty( $args['search'] ) ) {
 			global $wpdb;
 			$like      = '%' . $wpdb->esc_like( (string) $args['search'] ) . '%';
-			$clauses[] = '(fields LIKE %s OR page_url LIKE %s OR page_title LIKE %s)';
+			$clauses[] = '(fields LIKE %s OR fields LIKE %s OR page_url LIKE %s OR page_title LIKE %s)';
 			$values[]  = $like;
+			$values[]  = '%' . $wpdb->esc_like( self::in_json( $args['search'] ) ) . '%'; // A name in Chinese is saved as codes.
 			$values[]  = $like;
 			$values[]  = $like;
 		}
 
 		$where_sql = $clauses ? ( 'WHERE ' . implode( ' AND ', $clauses ) ) : '';
 		return array( $where_sql, $values );
+	}
+
+	/**
+	 * Is this a real calendar day?
+	 *
+	 * @param mixed $day 'Y-m-d'.
+	 * @return bool
+	 */
+	public static function is_day( $day ) {
+		return is_scalar( $day ) && preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', trim( (string) $day ), $m ) && checkdate( (int) $m[2], (int) $m[3], (int) $m[1] );
 	}
 
 	/**
@@ -430,7 +650,7 @@ class DFV_Store {
 	public static function local_day_edge_to_gmt( $day, $time ) {
 		$day   = trim( (string) $day );
 		$local = $day . ' ' . $time;
-		if ( ! preg_match( '/^(\d{4})-(\d{2})-(\d{2})$/', $day, $m ) || ! checkdate( (int) $m[2], (int) $m[3], (int) $m[1] ) ) {
+		if ( ! self::is_day( $day ) ) {
 			return $local;
 		}
 		return get_gmt_from_date( $local, 'Y-m-d H:i:s' );
@@ -477,7 +697,7 @@ class DFV_Store {
 	protected static function decode_row( array $row ) {
 		if ( isset( $row['fields'] ) && is_string( $row['fields'] ) && '' !== $row['fields'] ) {
 			$decoded       = json_decode( $row['fields'], true );
-			$row['fields'] = ( null === $decoded ) ? array() : $decoded;
+			$row['fields'] = is_array( $decoded ) ? $decoded : array();
 		} else {
 			$row['fields'] = array();
 		}

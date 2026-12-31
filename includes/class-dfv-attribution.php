@@ -4,8 +4,8 @@
  *
  * The front-end script (assets/js/dfv-attribution.js) keeps a first-party
  * cookie with first-touch + last-touch UTMs, the landing page, and the
- * referrer. Because Divi submits its Contact Form as a normal POST, that
- * cookie rides along and this class reads it at capture time via the
+ * referrer. Divi submits its Contact Form as a normal POST and Contact Form 7
+ * sends it with JavaScript to the same website, so that cookie rides along and this class reads it at capture time via the
  * `dfv_capture_attribution` filter.
  *
  * Model (setting `attribution_model`):
@@ -115,7 +115,7 @@ class DFV_Attribution {
 
 		foreach ( self::$utm_map as $short => $column ) {
 			if ( ! empty( $touch[ $short ] ) && is_scalar( $touch[ $short ] ) ) {
-				$attribution[ $column ] = substr( sanitize_text_field( (string) $touch[ $short ] ), 0, 190 );
+				$attribution[ $column ] = mb_substr( sanitize_text_field( (string) $touch[ $short ] ), 0, 190, 'UTF-8' );
 			}
 		}
 
@@ -133,7 +133,7 @@ class DFV_Attribution {
 			$other = array();
 			foreach ( self::$utm_map as $short => $column ) {
 				if ( ! empty( $cookie[ $secondary ][ $short ] ) && is_scalar( $cookie[ $secondary ][ $short ] ) ) {
-					$other[ $column ] = substr( sanitize_text_field( (string) $cookie[ $secondary ][ $short ] ), 0, 190 );
+					$other[ $column ] = mb_substr( sanitize_text_field( (string) $cookie[ $secondary ][ $short ] ), 0, 190, 'UTF-8' );
 				}
 			}
 			if ( $other ) {

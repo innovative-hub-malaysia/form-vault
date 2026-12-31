@@ -40,6 +40,11 @@ class DFV_Install {
 	const ERROR_OPTION = 'dfv_install_error';
 
 	/**
+	 * Option with the time since when this website saves its enquiries.
+	 */
+	const SINCE_OPTION = 'dfv_saving_since';
+
+	/**
 	 * Unqualified table name (without the WP prefix).
 	 */
 	const TABLE = 'dfv_submissions';
@@ -154,6 +159,17 @@ class DFV_Install {
 			return;
 		}
 		self::install();
+	}
+
+	/**
+	 * Remember since when this website saves its enquiries. A website from before 2.0.0 gets the time of its first lead.
+	 */
+	public static function remember_start() {
+		if ( get_option( self::SINCE_OPTION ) || get_option( self::DB_VERSION_OPTION ) !== self::DB_VERSION ) {
+			return;
+		}
+		$first = DFV_Store::first_live();
+		update_option( self::SINCE_OPTION, $first ? $first : time() );
 	}
 
 	/**

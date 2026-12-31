@@ -18,10 +18,11 @@ defined( 'ABSPATH' ) || exit;
 class DFV_Deactivator {
 
 	/**
-	 * Run on deactivation. Intentionally a no-op today; kept as the single,
-	 * obvious home for any future cleanup that must stay non-destructive.
+	 * Run on deactivation. The single, obvious home for cleanup that must stay
+	 * non-destructive.
 	 */
 	public static function deactivate() {
-		// No data is removed on deactivation by design.
+		// No data is removed on deactivation by design. Only the timer of the daily clean-up goes.
+		wp_clear_scheduled_hook( 'dfv_cleanup' );
 	}
 }

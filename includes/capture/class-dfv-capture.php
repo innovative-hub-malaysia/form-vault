@@ -14,6 +14,7 @@
  *   - filter `dfv_capture_attribution`: supply attribution columns (Stage 3).
  *   - filter `dfv_capture_is_spam`    : return true to flag the row as spam (Stage 4).
  *   - action `dfv_submission_captured`: fires with ($id, $row) after insert (GA4 rides this).
+ *   - action `dfv_test_captured`      : the same for a form test. A test is not a lead, so nobody is told about one.
  *
  * @package FormVault
  */
@@ -52,6 +53,9 @@ class DFV_Capture {
 			'user_id'    => get_current_user_id(),
 		);
 
+		// Looked up now, while the row has only what the visitor filled in.
+		$is_test = DFV_Formtest::is_test( $row['fields'] );
+
 		// --- Attribution (Stage 3 supplies this via the filter). -----------.
 		$attribution = apply_filters( 'dfv_capture_attribution', array(), $submission );
 		foreach ( array( 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content' ) as $utm ) {
@@ -71,6 +75,11 @@ class DFV_Capture {
 			$row['fields'] = array_merge( $row['fields'], self::sanitize_fields( $attribution['_extra_fields'] ) );
 		}
 
+		// What happened to the email of the form, when the source knows it.
+		if ( ! empty( $submission['mail'] ) ) {
+			$row['fields']['_mail'] = sanitize_key( $submission['mail'] );
+		}
+
 		// --- Device / UA / IP, honouring the privacy settings. -------------.
 		$ua            = isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '';
 		$row['device'] = self::device_from_ua( $ua );
@@ -85,11 +94,19 @@ class DFV_Capture {
 		}
 
 		// --- Spam (Stage 4 decides via the filter). -------------------------.
-		$row['is_spam'] = apply_filters( 'dfv_capture_is_spam', false, $row, $submission ) ? 1 : 0;
+		$row['is_spam'] = apply_filters( 'dfv_capture_is_spam', false, $row, $submission ) ? DFV_Store::SPAM : DFV_Store::LEAD;
+		if ( $is_test ) {
+			$row['is_spam'] = DFV_Store::TEST;
+		}
 
 		$id = DFV_Store::insert( $row );
 		if ( false === $id ) {
 			return false;
+		}
+
+		if ( $is_test ) {
+			do_action( 'dfv_test_captured', $id, $row );
+			return $id;
 		}
 
 		/**
@@ -105,7 +122,7 @@ class DFV_Capture {
 
 	/**
 	 * Sanitise the arbitrary form-field map: flat key => scalar/array-of-scalar,
-	 * keys slugged, values as text.
+	 * keys slugged, values as text. A field is never dropped because of its name.
 	 *
 	 * Size caps (DoS guard - a bot can POST megabytes into a public form):
 	 * at most 100 fields, each value truncated to 10000 chars. Both bounds sit
@@ -127,22 +144,38 @@ class DFV_Capture {
 			if ( count( $clean ) >= $max_fields ) {
 				break;
 			}
-			$key = sanitize_key( (string) $key );
-			if ( '' === $key ) {
-				continue;
-			}
+			$key = self::field_key( $key, $clean );
 			if ( is_array( $value ) ) {
 				$clean[ $key ] = array_map(
 					static function ( $v ) use ( $max_length ) {
-						return substr( sanitize_textarea_field( (string) $v ), 0, $max_length );
+						return is_scalar( $v ) ? mb_substr( sanitize_textarea_field( (string) $v ), 0, $max_length, 'UTF-8' ) : '';
 					},
-					array_slice( $value, 0, 20 )
+					array_slice( $value, 0, 100 )
 				);
 			} else {
-				$clean[ $key ] = substr( sanitize_textarea_field( (string) $value ), 0, $max_length );
+				$clean[ $key ] = mb_substr( sanitize_textarea_field( (string) $value ), 0, $max_length, 'UTF-8' );
 			}
 		}
 		return $clean;
+	}
+
+	/**
+	 * Name of a field in the saved lead. For a name in plain English letters the same as sanitize_key(). Letters of
+	 * other languages stay, and two names that become the same get a number.
+	 *
+	 * @param mixed $name  Name in the form.
+	 * @param array $taken Fields so far.
+	 * @return string
+	 */
+	protected static function field_key( $name, array $taken ) {
+		$key = strtr( (string) $name, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz' );
+		$key = (string) preg_replace( '/[^\p{L}\p{M}\p{N}_\-]/u', '', $key );
+		$key = '' === $key ? 'field' : mb_substr( $key, 0, 200, 'UTF-8' );
+		$out = $key;
+		for ( $n = 2; isset( $taken[ $out ] ); $n++ ) {
+			$out = $key . '_' . $n;
+		}
+		return $out;
 	}
 
 	/**

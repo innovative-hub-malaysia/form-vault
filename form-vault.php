@@ -42,6 +42,8 @@ define( 'DFV_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'DFV_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'DFV_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
 
+require_once DFV_PLUGIN_DIR . 'includes/functions.php';
+
 // The installer owns the table schema + its version; it is used by both the
 // activation hook and the runtime upgrade check, so load it unconditionally.
 require_once DFV_PLUGIN_DIR . 'includes/class-dfv-install.php';
@@ -87,7 +89,7 @@ register_deactivation_hook(
  * When Divi ships as the active theme (the common case), its builder constants
  * (ET_BUILDER_VERSION / ET_CORE_VERSION) and functions are only defined once
  * the theme loads, which happens after `plugins_loaded`. Booting at
- * `after_setup_theme` means the Divi dependency guard sees Divi whether it
+ * `after_setup_theme` means the check for Divi sees it whether it
  * arrives as a theme (incl. white-labelled / renamed) or as the Divi Builder
  * plugin. This still runs well before `init` / `admin_menu`, so every module we
  * register lands in time.

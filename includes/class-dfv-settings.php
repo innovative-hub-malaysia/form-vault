@@ -47,14 +47,16 @@ class DFV_Settings {
 
 			// --- Analytics / GA4 -----------------------------------------.
 			'ga4_enabled'              => true,
+			'ga4_cf7'                  => true, // Also for Contact Form 7. Off on older websites, see all().
 			'ga4_measurement_id'       => '', // Used only when no GTM dataLayer is present.
 
 			// --- Privacy (PDPA) ------------------------------------------.
 			// We store these by default because attribution/anti-spam use them.
-			// Deletion is always manual (tools ship in a later stage); nothing
-			// is ever auto-expired.
+			// Leads are deleted by hand, or by the daily clean-up when a person
+			// has chosen an age for it. 0 = never.
 			'store_ip'                 => true,
 			'store_user_agent'         => true,
+			'delete_after_days'        => 0,
 
 			// --- Updates -------------------------------------------------.
 			// New releases install on their own (GitHub Releases). Off = still
@@ -73,8 +75,14 @@ class DFV_Settings {
 	 */
 	public static function all() {
 		if ( null === self::$cache ) {
-			$saved       = get_option( self::OPTION_KEY, array() );
-			self::$cache = wp_parse_args( is_array( $saved ) ? $saved : array(), self::defaults() );
+			$saved = get_option( self::OPTION_KEY, array() );
+			$saved = is_array( $saved ) ? $saved : array();
+			if ( $saved && ! array_key_exists( 'ga4_cf7', $saved ) ) {
+				// Settings from before 2.0.0: this website got Contact Form 7 through an update that nobody looked at. It
+				// may count these forms already, and a second event would double its conversions. A person switches it on.
+				$saved['ga4_cf7'] = false;
+			}
+			self::$cache = wp_parse_args( $saved, self::defaults() );
 		}
 		return self::$cache;
 	}

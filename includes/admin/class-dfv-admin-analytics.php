@@ -69,7 +69,7 @@ class DFV_Admin_Analytics {
 		$all_time = DFV_Store::count( $genuine );
 		$spam_all = DFV_Store::count( array( 'is_spam' => 1 ) );
 		if ( 0 === $all_time && 0 === $spam_all ) {
-			echo '<div class="dfv-card" style="max-width:640px;margin-top:16px"><p>' . esc_html__( 'No submissions captured yet. Once a Divi Contact Form is submitted (or the legacy import runs), this page fills in by itself.', 'form-vault' ) . '</p></div></div></div>';
+			echo '<div class="dfv-card" style="max-width:640px;margin-top:16px"><p>' . esc_html__( 'No submissions captured yet. Once a visitor sends a form of Divi or Contact Form 7 (or the legacy import runs), this page fills in by itself.', 'form-vault' ) . '</p></div></div></div>';
 			return;
 		}
 
@@ -234,7 +234,7 @@ class DFV_Admin_Analytics {
 		echo '</div>';
 		echo '</div>';
 
-		echo '<p class="dfv-foot">' . esc_html__( 'Genuine = not flagged as spam. Every figure reads the same store and filters as the Submissions list, so the two always reconcile - click any number to see its rows.', 'form-vault' ) . '</p>';
+		echo '<p class="dfv-foot">' . esc_html__( 'Genuine = not flagged as spam and not a form test. Every figure reads the same store and filters as the Submissions list, so the two always reconcile - click any number to see its rows.', 'form-vault' ) . '</p>';
 		echo '</div></div>';
 	}
 
@@ -414,6 +414,6 @@ class DFV_Admin_Analytics {
 			}
 		}
 		$snippet = implode( ' - ', $parts );
-		return strlen( $snippet ) > 70 ? substr( $snippet, 0, 67 ) . '...' : $snippet;
+		return mb_strlen( $snippet, 'UTF-8' ) > 70 ? mb_substr( $snippet, 0, 67, 'UTF-8' ) . '...' : $snippet;
 	}
 }

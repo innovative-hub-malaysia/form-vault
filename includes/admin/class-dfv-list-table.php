@@ -130,8 +130,8 @@ class DFV_List_Table extends WP_List_Table {
 		echo '<div class="alignleft actions">';
 
 		echo '<select name="form"><option value="">' . esc_html__( 'All forms', 'form-vault' ) . '</option>';
-		foreach ( DFV_Store::distinct( 'form_id' ) as $form ) {
-			printf( '<option value="%s"%s>%s</option>', esc_attr( $form ), selected( $cur_form, $form, false ), esc_html( $form ) );
+		foreach ( DFV_Store::forms() as $form => $name ) {
+			printf( '<option value="%s"%s>%s</option>', esc_attr( $form ), selected( $cur_form, (string) $form, false ), esc_html( $name ) );
 		}
 		echo '</select>';
 
@@ -142,9 +142,10 @@ class DFV_List_Table extends WP_List_Table {
 		echo '</select>';
 
 		echo '<select name="spam">';
-		echo '<option value="">' . esc_html__( 'Genuine + spam', 'form-vault' ) . '</option>';
+		echo '<option value="">' . esc_html__( 'Genuine, spam and tests', 'form-vault' ) . '</option>';
 		echo '<option value="0"' . selected( $cur_spam, '0', false ) . '>' . esc_html__( 'Genuine only', 'form-vault' ) . '</option>';
 		echo '<option value="1"' . selected( $cur_spam, '1', false ) . '>' . esc_html__( 'Spam only', 'form-vault' ) . '</option>';
+		echo '<option value="2"' . selected( $cur_spam, '2', false ) . '>' . esc_html__( 'Tests only', 'form-vault' ) . '</option>';
 		echo '</select>';
 
 		echo '<input type="date" name="from" value="' . esc_attr( $cur_from ) . '" aria-label="' . esc_attr__( 'From date', 'form-vault' ) . '">';
@@ -248,8 +249,8 @@ class DFV_List_Table extends WP_List_Table {
 			}
 		}
 		$snippet = implode( ' - ', $parts );
-		if ( strlen( $snippet ) > 90 ) {
-			$snippet = substr( $snippet, 0, 87 ) . '...';
+		if ( mb_strlen( $snippet, 'UTF-8' ) > 90 ) {
+			$snippet = mb_substr( $snippet, 0, 87, 'UTF-8' ) . '...';
 		}
 		return esc_html( $snippet );
 	}
@@ -303,12 +304,27 @@ class DFV_List_Table extends WP_List_Table {
 	}
 
 	/**
-	 * Status column: spam chip beats status chip.
+	 * Status column: test and spam chips beat the status chip. An email that did not go out is always named.
 	 *
 	 * @param array $item Row.
 	 * @return string
 	 */
 	public function column_state( $item ) {
+		$mail = isset( $item['fields']['_mail'] ) ? $item['fields']['_mail'] : '';
+		$note = in_array( $mail, array( 'failed', 'unknown', 'stopped' ), true ) ? '<br><span style="color:#b23b2e" title="' . esc_attr( DFV_Admin_List::mail_label( $mail ) ) . '">' . ( 'unknown' === $mail ? esc_html__( 'Email not certain', 'form-vault' ) : esc_html__( 'Email not sent', 'form-vault' ) ) . '</span>' : '';
+		return $this->chip( $item ) . $note;
+	}
+
+	/**
+	 * The chip itself.
+	 *
+	 * @param array $item Row.
+	 * @return string
+	 */
+	protected function chip( $item ) {
+		if ( DFV_Store::TEST === (int) $item['is_spam'] ) {
+			return '<span style="color:#6b645c;font-weight:600" title="' . esc_attr( DFV_Formtest::explain( $item ) ) . '">' . esc_html__( 'Test', 'form-vault' ) . '</span><br><small>' . esc_html__( 'not counted, deleted after 7 days', 'form-vault' ) . '</small>';
+		}
 		if ( (int) $item['is_spam'] ) {
 			return '<span style="color:#b23b2e;font-weight:600">' . esc_html__( 'Spam', 'form-vault' ) . '</span>';
 		}
@@ -337,6 +353,6 @@ class DFV_List_Table extends WP_List_Table {
 	 * Empty-state text.
 	 */
 	public function no_items() {
-		esc_html_e( 'No submissions yet. Once Divi is active, every Contact Form submission lands here automatically.', 'form-vault' );
+		esc_html_e( 'No submissions yet. Every form of Divi or Contact Form 7 that a visitor sends lands here by itself.', 'form-vault' );
 	}
 }

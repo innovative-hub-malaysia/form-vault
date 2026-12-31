@@ -2,8 +2,8 @@
 /**
  * The adapter contract - what a form source must implement.
  *
- * The capture core is builder-agnostic. Each form source (Divi today,
- * Elementor or a form plugin tomorrow) is one adapter implementing this
+ * The capture core is builder-agnostic. Each form source (Divi and Contact
+ * Form 7 today, Elementor tomorrow) is one adapter implementing this
  * interface. An adapter's whole job is:
  *
  *   1. know its builder's submit hook(s) and attach to them, and
@@ -20,6 +20,7 @@
  *     'page_url'   => 'https://site.com/contact/',
  *     'page_title' => 'Contact',
  *     'fields'     => array( 'name' => 'Jane', 'email' => 'jane@x.com', ... ),
+ *     'mail'       => 'sent',            // sent | failed | unknown | stopped, only when the source knows it
  *   )
  *
  * Attribution, device, IP, spam flagging, and GA4 are the CORE's job - an

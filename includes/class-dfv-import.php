@@ -441,7 +441,7 @@ class DFV_Import {
 			return array();
 		}
 		if ( is_serialized( $value ) ) {
-			$maybe = maybe_unserialize( $value );
+			$maybe = self::unpack( $value );
 			return is_array( $maybe ) ? $maybe : array();
 		}
 		$decoded = json_decode( $value, true );
@@ -679,6 +679,17 @@ class DFV_Import {
 	}
 
 	/**
+	 * Unserialise a value of the old plugin, without objects. Such a value can be the text of a visitor, and PHP would
+	 * run code of a class that he names in it.
+	 *
+	 * @param string $value Serialised value.
+	 * @return mixed
+	 */
+	protected static function unpack( $value ) {
+		return @unserialize( trim( $value ), array( 'allowed_classes' => false ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.PHP.DiscouragedPHPFunctions.serialize_unserialize -- broken data gives false.
+	}
+
+	/**
 	 * Decode a serialised-PHP or JSON blob into a flat fields map, or array().
 	 *
 	 * @param string $blob Raw column / post_content value.
@@ -695,7 +706,7 @@ class DFV_Import {
 
 		$data = null;
 		if ( is_serialized( $blob ) ) {
-			$data = maybe_unserialize( $blob );
+			$data = self::unpack( $blob );
 		} elseif ( '{' === $blob[0] || '[' === $blob[0] ) {
 			$data = json_decode( $blob, true );
 			if ( null === $data ) {

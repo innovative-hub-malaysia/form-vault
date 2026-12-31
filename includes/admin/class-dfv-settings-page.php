@@ -9,7 +9,8 @@
  *                       Spam protection, GA4 tracking, Updates. One form,
  *                       one save.
  *   2. Data & Privacy - the data itself: what is stored (IP/UA), CSV export,
- *                       manual delete tools (PDPA - never automatic), the
+ *                       how long leads are kept (forever, unless a person
+ *                       chooses an age), manual delete tools (PDPA), the
  *                       legacy import, and uninstall behaviour.
  *   3. Guide          - (1.2.0) a read-only FAQ for whoever runs the site
  *                       after us: what the plugin does, the screens, the
@@ -185,12 +186,17 @@ class DFV_Settings_Page {
 	 */
 	protected static function render_general_tab( $s ) {
 		// --- Status strip. -------------------------------------------------.
-		$divi = DFV_Plugin::divi_is_active();
+		$names = array(
+			'divi' => 'Divi',
+			'cf7'  => 'Contact Form 7',
+		);
+		$found = array_intersect_key( $names, array_flip( DFV_Plugin::sources() ) );
 		echo '<p style="margin:14px 0 4px">';
-		if ( $divi ) {
-			echo '<span class="dashicons dashicons-yes-alt" style="color:#2f7d5b"></span> ' . esc_html__( 'Divi is active - every Contact Form submission is being captured automatically. There is no form to build or connect.', 'form-vault' );
+		if ( $found ) {
+			/* translators: %s: names of form plugins. */
+			echo '<span class="dashicons dashicons-yes-alt" style="color:#2f7d5b"></span> ' . esc_html( sprintf( __( 'Found: %s. Every form that a visitor sends is saved by itself. There is no form to build or connect.', 'form-vault' ), implode( ', ', $found ) ) );
 		} else {
-			echo '<span class="dashicons dashicons-warning" style="color:#b23b2e"></span> ' . esc_html__( 'Divi is not active - live capture is paused until Divi is enabled. Existing leads and settings remain available.', 'form-vault' );
+			echo '<span class="dashicons dashicons-warning" style="color:#b23b2e"></span> ' . esc_html__( 'No supported form found, so new enquiries are not saved. Form Vault works with Divi and Contact Form 7. Existing leads and settings are still here.', 'form-vault' );
 		}
 		echo '</p>';
 
@@ -230,7 +236,7 @@ class DFV_Settings_Page {
 		echo '<h2>' . esc_html__( 'Spam protection', 'form-vault' ) . '</h2>';
 		echo '<p class="description">' . esc_html__( 'Suspect submissions are flagged, never blocked - they stay visible under the Spam filter and are excluded from lead figures.', 'form-vault' ) . '</p>';
 		echo '<table class="form-table" role="presentation"><tbody>';
-		self::checkbox_row( 'honeypot_enabled', __( 'Honeypot', 'form-vault' ), __( 'Flag bot submissions using a hidden honeypot field.', 'form-vault' ), $s['honeypot_enabled'] );
+		self::checkbox_row( 'honeypot_enabled', __( 'Honeypot', 'form-vault' ), __( 'Flag bot submissions using a hidden honeypot field (forms of Divi).', 'form-vault' ), $s['honeypot_enabled'] );
 		self::checkbox_row( 'spam_heuristics', __( 'Heuristics', 'form-vault' ), __( 'Flag high-confidence tells (link stuffing, bbcode, gibberish).', 'form-vault' ), $s['spam_heuristics'] );
 		echo '</tbody></table>';
 
@@ -240,6 +246,7 @@ class DFV_Settings_Page {
 		echo '<p class="description">' . esc_html__( 'Each genuine lead fires a GA4 generate_lead event carrying its page, form, campaign, and device.', 'form-vault' ) . '</p>';
 		echo '<table class="form-table" role="presentation"><tbody>';
 		self::checkbox_row( 'ga4_enabled', __( 'generate_lead event', 'form-vault' ), __( 'Fire the event on each genuine (non-spam) submission.', 'form-vault' ), $s['ga4_enabled'] );
+		self::checkbox_row( 'ga4_cf7', __( 'Contact Form 7', 'form-vault' ), __( 'Also for the forms of Contact Form 7. Leave this off when the website already counts these forms itself, for example with Google Tag Manager. Two events would double your conversions.', 'form-vault' ), $s['ga4_cf7'] );
 		echo '<tr><th scope="row"><label for="dfv_ga4_measurement_id">' . esc_html__( 'Measurement ID', 'form-vault' ) . '</label></th><td>';
 		echo '<input type="text" name="ga4_measurement_id" id="dfv_ga4_measurement_id" value="' . esc_attr( $s['ga4_measurement_id'] ) . '" class="regular-text" placeholder="G-XXXXXXXXXX">';
 		echo '<p class="description">' . esc_html__( 'Leave blank when the site already runs GTM - events ride the existing dataLayer. Set an ID only for a site with no tag manager.', 'form-vault' ) . '</p>';
@@ -289,6 +296,8 @@ class DFV_Settings_Page {
 		self::checkbox_row( 'store_user_agent', __( 'User agent', 'form-vault' ), __( 'Used to derive the device (desktop / mobile / tablet).', 'form-vault' ), $s['store_user_agent'] );
 		echo '</tbody></table>';
 
+		self::retention( self::kept_days( $s ) );
+
 		self::divider();
 		echo '<h2>' . esc_html__( 'Uninstall', 'form-vault' ) . '</h2>';
 		echo '<table class="form-table" role="presentation"><tbody>';
@@ -310,7 +319,7 @@ class DFV_Settings_Page {
 		// Submissions list via its filters, row Delete, and bulk actions). ---.
 		self::divider();
 		echo '<h2>' . esc_html__( 'Delete', 'form-vault' ) . '</h2>';
-		echo '<p class="description">' . esc_html__( 'Deletion is always manual, immediate, and permanent - nothing is ever auto-deleted or scheduled. Export first if you need a record. To delete single submissions (or by email), filter the Submissions list and delete there.', 'form-vault' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'Deletion here is immediate and permanent. Export first if you need a record. To delete single submissions (or by email), filter the Submissions list and delete there.', 'form-vault' ) . '</p>';
 
 		$action_url = admin_url( 'admin-post.php' );
 		$confirm    = 'return confirm(' . esc_js( wp_json_encode( __( 'Permanently delete the matching submissions? This cannot be undone.', 'form-vault' ) ) ) . ');';
@@ -411,11 +420,11 @@ class DFV_Settings_Page {
 				'items' => array(
 					array(
 						__( 'Why is it installed?', 'form-vault' ),
-						__( 'Divi\'s Contact Form module only emails a submission - it keeps no copy. Form Vault records every submission in this site\'s own database as a lead, together with where it came from (UTM source / medium / campaign, landing page, referrer, the page it was sent from, and device). Emails still go out exactly as before.', 'form-vault' ),
+						__( 'The contact forms of Divi and Contact Form 7 only email a submission - they keep no copy. Form Vault records every submission in this site\'s own database as a lead, together with where it came from (UTM source / medium / campaign, landing page, referrer, the page it was sent from, and device). Emails still go out exactly as before.', 'form-vault' ),
 					),
 					array(
 						__( 'Do I need to build or connect a form?', 'form-vault' ),
-						__( 'No. Every Divi Contact Form on the site is captured automatically the moment Divi is active. The plugin never changes the form, its validation, or its notification email.', 'form-vault' ),
+						__( 'No. Every form of Divi and Contact Form 7 on the site is saved by itself. The plugin never changes the form, its validation, or its notification email.', 'form-vault' ),
 					),
 					array(
 						__( 'Where do I find things?', 'form-vault' ),
@@ -434,7 +443,15 @@ class DFV_Settings_Page {
 				'items' => array(
 					array(
 						__( 'What do New, Read and Spam mean?', 'form-vault' ),
-						__( 'New = nobody has opened it yet. Read = someone opened the detail view, or it was marked as read. Spam = flagged as a suspect submission; it stays visible under the Spam filter and is left out of every lead count. Nothing is ever hidden or deleted automatically.', 'form-vault' ),
+						__( 'New = nobody has opened it yet. Read = someone opened the detail view, or it was marked as read. Spam = flagged as a suspect submission; it stays visible under the Spam filter and is left out of every lead count. Test = a form test, see below.', 'form-vault' ),
+					),
+					array(
+						__( 'What does "Email not sent" mean?', 'form-vault' ),
+						__( 'The visitor filled in the form, but the email to you did not go out. The lead here is the only copy, so please answer it from here, and ask us to check the email of the website. This is known for forms of Contact Form 7.', 'form-vault' ),
+					),
+					array(
+						__( 'What is a "Test"?', 'form-vault' ),
+						__( 'A submission with a field that is IHTEST or starts with that word, or a test that the plugin GuardNgin sent. It is in the list, but it is not counted as a lead and sends no GA4 event. It is deleted after 7 days. When a real enquiry looks like a test, choose Mark genuine and it stays.', 'form-vault' ),
 					),
 					array(
 						__( 'How do I mark many leads at once?', 'form-vault' ),
@@ -484,11 +501,11 @@ class DFV_Settings_Page {
 					),
 					array(
 						__( 'Spam protection', 'form-vault' ),
-						__( 'Honeypot = a hidden field that only bots fill in. Heuristics = a few high-confidence tells such as link stuffing and gibberish. Both flag rather than block, so a mistake costs one click (Mark genuine), never a lost enquiry. Divi\'s own captcha still runs first, unchanged.', 'form-vault' ),
+						__( 'Honeypot = a hidden field that only bots fill in. Heuristics = a few high-confidence tells such as link stuffing and gibberish. Both flag rather than block, so a mistake costs one click (Mark genuine), never a lost enquiry. The captcha or spam check of the form itself still runs first, unchanged. What Contact Form 7 calls spam is not saved.', 'form-vault' ),
 					),
 					array(
 						__( 'GA4 tracking', 'form-vault' ),
-						__( 'Each genuine lead fires a generate_lead event so it can be a conversion in Google Analytics and Google Ads. If the site runs Google Tag Manager, leave the Measurement ID blank - the event rides the existing dataLayer. Fill in a G- ID only on a site with no tag manager at all.', 'form-vault' ),
+						__( 'Each genuine lead fires a generate_lead event so it can be a conversion in Google Analytics and Google Ads. If the site runs Google Tag Manager, leave the Measurement ID blank - the event rides the existing dataLayer. Fill in a G- ID only on a site with no tag manager at all. For Contact Form 7 there is an own switch: leave it off when the website already counts these forms itself.', 'form-vault' ),
 					),
 					array(
 						__( 'Automatic updates', 'form-vault' ),
@@ -509,7 +526,11 @@ class DFV_Settings_Page {
 					),
 					array(
 						__( 'Someone asked us to delete their data (PDPA).', 'form-vault' ),
-						__( 'Find their submissions in the list (search by name or email), tick them, and Delete permanently. To clear a whole period, use Delete range on the Data & Privacy tab. The plugin never deletes anything on its own - retention is your decision.', 'form-vault' ),
+						__( 'Find their submissions in the list (search by name or email), tick them, and Delete permanently. Or use Tools > Erase Personal Data in WordPress: it deletes every submission in which one field is exactly that email address. Tools > Export Personal Data gives a person a copy. To clear a whole period, use Delete range on the Data & Privacy tab.', 'form-vault' ),
+					),
+					array(
+						__( 'How long are leads kept?', 'form-vault' ),
+						__( 'Until a person deletes them. On the Data & Privacy tab you can choose an age, for example 2 years. Then older leads are deleted once a day. This is off unless you switch it on. Only form tests are always deleted, after 7 days.', 'form-vault' ),
 					),
 					array(
 						__( 'What happens if the plugin is deleted?', 'form-vault' ),
@@ -522,7 +543,7 @@ class DFV_Settings_Page {
 				'items' => array(
 					array(
 						__( 'A submission is not showing up.', 'form-vault' ),
-						__( 'Check, in order: (1) the Settings tab shows "Divi is active" - capture pauses while Divi is off; (2) the Spam filter in the Submissions list - it may be flagged; (3) that the form really is a Divi Contact Form module, not a third-party form plugin; (4) whether a caching or security plugin is blocking the submission before Divi sees it, in which case the notification email will not arrive either.', 'form-vault' ),
+						__( 'Check, in order: (1) the Settings tab says "Found" and names the plugin of your form; (2) the Spam and Tests filters in the Submissions list - it may be there; (3) that the form really is one of Divi or Contact Form 7, not of another form plugin; (4) that Contact Form 7 did not call it spam, and that the form does not have the setting do_not_store; (5) whether a caching or security plugin blocks the submission before the form sees it, in which case the notification email will not arrive either.', 'form-vault' ),
 					),
 					array(
 						__( 'The dates look wrong.', 'form-vault' ),
@@ -558,6 +579,55 @@ class DFV_Settings_Page {
 			}
 		}
 		echo '</div>';
+	}
+
+	/**
+	 * The saved age for "Delete leads older than", 0 = never.
+	 *
+	 * @param array $s Settings.
+	 * @return int
+	 */
+	protected static function kept_days( $s ) {
+		return DFV_Cleanup::valid( isset( $s['delete_after_days'] ) ? $s['delete_after_days'] : 0 );
+	}
+
+	/**
+	 * How long leads are kept: today's state in words, and the choice.
+	 *
+	 * @param int $days Saved choice.
+	 */
+	protected static function retention( $days ) {
+		$choices = DFV_Cleanup::choices();
+		$all     = DFV_Store::age();
+
+		self::divider();
+		echo '<h2>' . esc_html__( 'How long leads are kept', 'form-vault' ) . '</h2>';
+		echo '<p>';
+		if ( $days ) {
+			/* translators: %s: time, for example 2 years. */
+			echo esc_html( sprintf( __( 'Now: leads older than %s are deleted once a day.', 'form-vault' ), $choices[ $days ] ) );
+		} else {
+			esc_html_e( 'Now: leads are kept until a person deletes them.', 'form-vault' );
+		}
+		if ( $all['count'] ) {
+			/* translators: 1: number of submissions, 2: date. */
+			echo ' ' . esc_html( sprintf( __( 'There are %1$s submissions here. The oldest one is of %2$s.', 'form-vault' ), number_format_i18n( $all['count'] ), DFV_Store::local_time( $all['oldest'], 'Y-m-d' ) ) );
+		}
+		echo '</p>';
+		echo '<table class="form-table" role="presentation"><tbody>';
+		echo '<tr><th scope="row"><label for="dfv_delete_after_days">' . esc_html__( 'Delete leads older than', 'form-vault' ) . '</label></th><td>';
+		echo '<select name="delete_after_days" id="dfv_delete_after_days">';
+		foreach ( $choices as $value => $label ) {
+			$old = $value && $all['count'] ? DFV_Store::age( $value ) : array( 'count' => 0 );
+			if ( $old['count'] ) {
+				/* translators: 1: time, 2: number of submissions. */
+				$label = sprintf( __( '%1$s (deletes %2$s submissions now)', 'form-vault' ), $label, number_format_i18n( $old['count'] ) );
+			}
+			printf( '<option value="%d"%s>%s</option>', (int) $value, selected( $days, $value, false ), esc_html( $label ) );
+		}
+		echo '</select>';
+		echo '<p class="description">' . esc_html__( 'Off unless you choose a time. Then Form Vault deletes older leads every day, for good, spam and imported ones too. Export them first if you need them later. Form tests are always deleted after 7 days.', 'form-vault' ) . '</p>';
+		echo '</td></tr></tbody></table>';
 	}
 
 	/**
@@ -597,6 +667,7 @@ class DFV_Settings_Page {
 			$settings['store_ip']           = ! empty( $_POST['store_ip'] );
 			$settings['store_user_agent']   = ! empty( $_POST['store_user_agent'] );
 			$settings['purge_on_uninstall'] = ! empty( $_POST['purge_on_uninstall'] );
+			$settings['delete_after_days']  = DFV_Cleanup::valid( isset( $_POST['delete_after_days'] ) ? sanitize_text_field( wp_unslash( $_POST['delete_after_days'] ) ) : 0 );
 		} else {
 			$model                               = isset( $_POST['attribution_model'] ) ? sanitize_key( wp_unslash( $_POST['attribution_model'] ) ) : 'both';
 			$settings['attribution_model']       = in_array( $model, array( 'last', 'first', 'both' ), true ) ? $model : 'both';
@@ -605,6 +676,7 @@ class DFV_Settings_Page {
 			$settings['honeypot_enabled']        = ! empty( $_POST['honeypot_enabled'] );
 			$settings['spam_heuristics']         = ! empty( $_POST['spam_heuristics'] );
 			$settings['ga4_enabled']             = ! empty( $_POST['ga4_enabled'] );
+			$settings['ga4_cf7']                 = ! empty( $_POST['ga4_cf7'] );
 			$settings['ga4_measurement_id']      = isset( $_POST['ga4_measurement_id'] ) ? sanitize_text_field( wp_unslash( $_POST['ga4_measurement_id'] ) ) : '';
 			if ( ! defined( 'DFV_DISABLE_AUTO_UPDATE' ) ) {
 				// Under the constant the checkbox is not rendered; keep the stored value untouched.

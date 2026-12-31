@@ -176,6 +176,11 @@ class DFV_Admin_List {
 			$row['status'] = 'read';
 		}
 
+		$is_test = DFV_Store::TEST === (int) $row['is_spam'];
+		if ( $is_test ) {
+			echo '<div class="notice notice-info inline"><p>' . esc_html( DFV_Formtest::explain( $row ) ) . '</p></div>';
+		}
+
 		$toggle_url = wp_nonce_url(
 			admin_url( 'admin-post.php?action=dfv_row_action&do=' . ( $row['is_spam'] ? 'genuine' : 'spam' ) . '&id=' . (int) $id ),
 			self::NONCE_ACT
@@ -194,6 +199,8 @@ class DFV_Admin_List {
 		echo '<h2>' . esc_html__( 'Form fields', 'form-vault' ) . '</h2>';
 		echo '<table class="widefat striped" style="max-width:760px"><tbody>';
 		$internal = array();
+		$mail     = isset( $row['fields']['_mail'] ) ? self::mail_label( $row['fields']['_mail'] ) : '';
+		unset( $row['fields']['_mail'] );
 		foreach ( (array) $row['fields'] as $key => $value ) {
 			if ( '_' === substr( (string) $key, 0, 1 ) ) {
 				$internal[ $key ] = $value;
@@ -210,7 +217,8 @@ class DFV_Admin_List {
 		echo '<table class="widefat striped" style="max-width:760px"><tbody>';
 		$meta = array(
 			__( 'Submitted', 'form-vault' )       => DFV_Store::local_time( $row['submitted_at'], 'Y-m-d H:i:s' ) . ' (' . $row['submitted_at'] . ' GMT)',
-			__( 'Status', 'form-vault' )          => $row['status'] . ( $row['is_spam'] ? ' / spam' : ' / genuine' ),
+			__( 'Status', 'form-vault' )          => $row['status'] . ' / ' . self::kind_label( $row['is_spam'] ),
+			__( 'Email of the form', 'form-vault' ) => $mail,
 			__( 'Source', 'form-vault' )          => $row['source'],
 			__( 'Form', 'form-vault' )            => trim( $row['form_name'] . ' ' . $row['form_id'] ),
 			__( 'Page', 'form-vault' )            => trim( $row['page_title'] . ' ' . $row['page_url'] ),
@@ -235,6 +243,37 @@ class DFV_Admin_List {
 		}
 		echo '</tbody></table>';
 		echo '</div>';
+	}
+
+	/**
+	 * Lead, spam or test, in one word.
+	 *
+	 * @param mixed $kind Column is_spam.
+	 * @return string
+	 */
+	protected static function kind_label( $kind ) {
+		$labels = array(
+			DFV_Store::LEAD => __( 'genuine', 'form-vault' ),
+			DFV_Store::SPAM => __( 'spam', 'form-vault' ),
+			DFV_Store::TEST => __( 'test', 'form-vault' ),
+		);
+		return isset( $labels[ (int) $kind ] ) ? $labels[ (int) $kind ] : '';
+	}
+
+	/**
+	 * What happened to the email of the form.
+	 *
+	 * @param mixed $mail Saved mark.
+	 * @return string
+	 */
+	public static function mail_label( $mail ) {
+		$labels = array(
+			'sent'    => __( 'The form says it was sent', 'form-vault' ),
+			'failed'  => __( 'NOT sent - your server could not send it. This lead is the only copy.', 'form-vault' ),
+			'unknown' => __( 'Not certain - the server stopped while it was sending. Please contact this person.', 'form-vault' ),
+			'stopped' => __( 'NOT sent - another plugin stopped it. The visitor saw a message that it did not work.', 'form-vault' ),
+		);
+		return is_string( $mail ) && isset( $labels[ $mail ] ) ? $labels[ $mail ] : '';
 	}
 
 	/**
@@ -281,12 +320,12 @@ class DFV_Admin_List {
 		header( 'Content-Disposition: attachment; filename=form-vault-' . wp_date( 'Ymd-His' ) . '.csv' );
 
 		$out = fopen( 'php://output', 'w' );
-		fputcsv(
+		self::csv_line(
 			$out,
 			array( 'id', 'submitted_at_gmt', 'status', 'is_spam', 'source', 'form_id', 'form_name', 'page_id', 'page_title', 'page_url', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'landing_page', 'referrer', 'device', 'ip', 'fields_json', 'submitted_at_local' ) // Appended last so 1.1.0 column positions hold.
 		);
 		foreach ( $rows as $row ) {
-			fputcsv(
+			self::csv_line(
 				$out,
 				array_map(
 					array( __CLASS__, 'csv_safe' ),
@@ -321,6 +360,19 @@ class DFV_Admin_List {
 	}
 
 	/**
+	 * One line of the CSV.
+	 *
+	 * Without an escape character: with the usual one (a backslash) PHP leaves a quote after a backslash as it is, and
+	 * the JSON of the fields is full of these. A visitor could end the cell with it and start a new one with a formula.
+	 *
+	 * @param resource $out  Output.
+	 * @param array    $line Cells.
+	 */
+	public static function csv_line( $out, array $line ) {
+		fputcsv( $out, $line, ',', '"', '' );
+	}
+
+	/**
 	 * Neutralise CSV formula injection: submission values are visitor-supplied,
 	 * and a leading = + - @ (or tab/CR) makes Excel/Sheets execute the cell as
 	 * a formula. Prefix a single quote so the cell stays literal text.
@@ -332,7 +384,7 @@ class DFV_Admin_List {
 		if ( ! is_string( $value ) || '' === $value ) {
 			return $value;
 		}
-		if ( in_array( $value[0], array( '=', '+', '-', '@', "\t", "\r" ), true ) ) {
+		if ( in_array( $value[0], array( '=', '+', '-', '@', "\t", "\r", "\n" ), true ) ) {
 			return "'" . $value;
 		}
 		return $value;

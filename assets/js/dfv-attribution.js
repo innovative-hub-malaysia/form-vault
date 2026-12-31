@@ -11,6 +11,8 @@
  *      client-side only; Divi's own markup and processing are untouched.
  *   3. GA4 - after a captured submission the server leaves a one-shot event
  *      cookie; we read it, push generate_lead to GTM/gtag, and delete it.
+ *      Contact Form 7 sends the form without a new page, so we also look for
+ *      the cookie when it tells that the answer is there.
  *
  * @package FormVault
  */
@@ -156,6 +158,9 @@
 		injectHoneypot();
 		fireGA4();
 	}
+
+	// Contact Form 7: fires after every answer. Only a saved, real lead has set the cookie, and it is deleted when read.
+	document.addEventListener( 'wpcf7submit', fireGA4 );
 
 	if ( 'loading' === document.readyState ) {
 		document.addEventListener( 'DOMContentLoaded', boot );

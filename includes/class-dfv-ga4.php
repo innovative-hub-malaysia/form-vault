@@ -17,7 +17,8 @@
  *   2. COOKIE (fallback): when headers are NOT yet sent (redirect flows, a
  *      future AJAX-submitting Divi), a short-lived `dfv_lead_evt` cookie
  *      carries the payload to the next page view, where the script reads it,
- *      fires, and deletes it.
+ *      fires, and deletes it. For Contact Form 7, which sends the form with
+ *      JavaScript, the script reads it as soon as the answer is there.
  *
  * @package FormVault
  */
@@ -49,7 +50,13 @@ class DFV_GA4 {
 			return;
 		}
 		if ( ! empty( $row['is_spam'] ) ) {
-			return; // Spam never converts.
+			return; // Spam and form tests never convert.
+		}
+		if ( 'cf7' === $row['source'] && ! DFV_Settings::get( 'ga4_cf7' ) ) {
+			return; // The website counts these forms itself. Two events would double the conversions.
+		}
+		if ( isset( $row['fields']['_mail'] ) && 'stopped' === $row['fields']['_mail'] ) {
+			return; // The visitor saw an error and may send the form again.
 		}
 
 		$params = self::build_params( $row );
@@ -57,7 +64,7 @@ class DFV_GA4 {
 		// Channel 1: same-page inline var (survives the mid-render capture).
 		wp_add_inline_script(
 			'dfv-attribution',
-			'window.dfvLeadEvent = ' . wp_json_encode( $params ) . ';',
+			'window.dfvLeadEvent = ' . wp_json_encode( $params, JSON_HEX_TAG ) . ';',
 			'before'
 		);
 
@@ -85,7 +92,8 @@ class DFV_GA4 {
 	 */
 	public static function build_params( $row ) {
 		$params = array(
-			'lead_source' => 'divi_form_vault',
+			// The old name stays for Divi, because reports in GA4 filter on it.
+			'lead_source' => 'divi' === $row['source'] ? 'divi_form_vault' : 'form_vault',
 			'method'      => 'contact_form',
 		);
 
