@@ -9,7 +9,7 @@
  * which is exactly why the store validates the day itself before calling it.
  * The zone under test is switchable so the daylight-saving cases run too.
  *
- * @package DiviFormVault
+ * @package FormVault
  */
 
 define( 'ABSPATH', '/' );

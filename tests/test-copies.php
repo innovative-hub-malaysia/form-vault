@@ -1,0 +1,80 @@
+<?php
+/**
+ * The old and the new folder on one website. The old one also as the real version 1.2.0 from the history of git.
+ *
+ * @package FormVault
+ */
+
+/** One page load in its own process. */
+function site( $dir, $todo ) {
+	exec( escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __DIR__ . '/site.php' ) . ' ' . escapeshellarg( $dir ) . ' ' . escapeshellarg( json_encode( $todo ) ) . ' 2>&1', $lines, $code );
+	$out = json_decode( (string) end( $lines ), true );
+	if ( 0 !== $code || ! is_array( $out ) || $out['errors'] ) {
+		same( 'a page load without an error: ' . json_encode( $todo ), '', implode( "\n", $lines ) );
+		return array_fill_keys( array( 'works', 'version', 'saves', 'status', 'notice', 'leads', 'settings', 'timer', 'textdomain', 'update' ), null );
+	}
+	return $out;
+}
+
+/** The plugin of this working tree, as one of the two zips has it. */
+function put_copy( $dir, $slug ) {
+	$from = dirname( __DIR__ );
+	mkdir( "$dir/$slug", 0777, true );
+	foreach ( array( 'includes', 'lib', 'languages', 'assets', 'uninstall.php' ) as $part ) {
+		exec( 'cp -R ' . escapeshellarg( "$from/$part" ) . ' ' . escapeshellarg( "$dir/$slug/" ) );
+	}
+	copy( "$from/form-vault.php", "$dir/$slug/$slug.php" );
+}
+
+$new  = 'form-vault/form-vault.php';
+$old  = 'divi-form-vault/divi-form-vault.php';
+$dir  = ABSPATH . 'copies';
+$dir1 = ABSPATH . 'copies120';
+put_copy( $dir, 'form-vault' );
+put_copy( $dir, 'divi-form-vault' );
+put_copy( $dir1, 'form-vault' );
+exec( 'git -C ' . escapeshellarg( dirname( __DIR__ ) ) . ' archive --format=tar --prefix=divi-form-vault/ 3a40977 | tar -x -C ' . escapeshellarg( $dir1 ), $x, $code );
+same( 'version 1.2.0 is in the history of git', true, is_file( "$dir1/$old" ) );
+$twice = 'You can switch off the one in the folder divi-form-vault and then delete it.';
+
+foreach ( array( 'both 2.0.0' => $dir, 'old one is 1.2.0' => $dir1 ) as $name => $d ) {
+	foreach ( array( array( $old, $new ), array( $new, $old ) ) as $order ) {
+		$r = site( $d, array( 'active' => $order ) );
+		same( "$name, $order[0] first: it works, alone", $order[0], $r['works'] );
+		same( "$name, $order[0] first: wp-admin says it once", 1, substr_count( (string) $r['notice'], $twice ) );
+		if ( $dir === $d || $new === $order[0] ) {
+			same( "$name, $order[0] first: one set of hooks, timer, functions", array( 1, true, '2.0.0' ), array( $r['saves'], $r['timer'], $r['status'] ) );
+		}
+	}
+	same( "$name: new one switched on while the old one works", $old, site( $d, array( 'active' => array( $old ), 'activate' => $new ) )['works'] );
+	same( "$name: old one switched on while the new one works", $new, site( $d, array( 'active' => array( $new ), 'activate' => $old ) )['works'] );
+	same( "$name: both at once", $old, site( $d, array( 'active' => array(), 'activate' => array( $old, $new ) ) )['works'] );
+	same( "$name: both at once, the other way", $new, site( $d, array( 'active' => array(), 'activate' => array( $new, $old ) ) )['works'] );
+	$r = site( $d, array( 'active' => array( $new ) ) );
+	same( "$name: old one switched off", array( $new, '', 1, true ), array( $r['works'], $r['notice'], $r['leads'], $r['timer'] ) );
+	foreach ( array( false, true ) as $purge ) {
+		$r = site( $d, array( 'active' => array( $new ), 'delete' => $old, 'purge' => $purge ) );
+		same( "$name: old one deleted, delete all data " . ( $purge ? 'on' : 'off' ), array( 1, true ), array( $r['leads'], $r['settings'] ) );
+	}
+	$r = site( $d, array( 'active' => array( $old ), 'delete' => $new, 'purge' => true ) );
+	same( "$name: new one deleted while the old one stays", array( 1, true ), array( $r['leads'], $r['settings'] ) );
+}
+
+$r = site( $dir, array( 'active' => array(), 'delete' => $old, 'purge' => true ) );
+same( 'none is active, old one deleted: the leads stay', array( 1, true ), array( $r['leads'], $r['settings'] ) );
+$r = site( $dir, array( 'active' => array( $old, $new ), 'deactivate' => $new ) );
+same( 'switching off the idle one does not stop the timer', true, $r['timer'] );
+
+wipe( "$dir/divi-form-vault" );
+$r = site( $dir, array( 'active' => array(), 'delete' => $new, 'purge' => false ) );
+same( 'the last one deleted: the leads stay', array( 1, true ), array( $r['leads'], $r['settings'] ) );
+$r = site( $dir, array( 'active' => array(), 'delete' => $new, 'purge' => true ) );
+same( 'the last one deleted, delete all data on: a person wanted that', array( 'gone', false ), array( $r['leads'], $r['settings'] ) );
+$r = site( $dir, array( 'active' => array(), 'delete' => $new, 'deleted_before' => 'another/another.php', 'purge' => true ) );
+same( 'the same, together with another plugin', array( 'gone', false ), array( $r['leads'], $r['settings'] ) );
+
+// A folder with another name keeps the updates of its main file.
+rename( "$dir1/divi-form-vault", "$dir1/away" );
+put_copy( $dir1, 'divi-form-vault' );
+rename( "$dir1/divi-form-vault", "$dir1/divi-form-vault-1" );
+same( 'folder divi-form-vault-1', array( 'divi-form-vault', 'divi-form-vault' ), array_slice( (array) site( $dir1, array( 'active' => array( 'divi-form-vault-1/divi-form-vault.php' ) ) )['update'][0], 0, 2 ) );
