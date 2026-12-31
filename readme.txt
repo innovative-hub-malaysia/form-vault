@@ -59,6 +59,8 @@ plugin, existing submissions can be imported in one click on first activation.
 * Fix: a lead could be lost when a text was too long or had a character that
   the database refused, for example an emoji in the title of the page or a long
   campaign name in Chinese. Fields with a name in Chinese are no longer dropped.
+* Fix: an apostrophe or a quotation mark in a Divi form was saved with a
+  backslash before it. Leads from before this version stay as they are.
 * Fix: search now finds text in Chinese and other languages.
 * Security: a visitor could write a text that became a formula in the CSV
   export. The import of old submissions no longer builds PHP objects from

@@ -19,6 +19,13 @@ group( 'Divi as before', static function () {
 	same( 'GA4 event with the old name', 1, substr_count( $GLOBALS['inline'], '"lead_source":"divi_form_vault"' ) );
 } );
 
+group( 'Divi gives its texts with the backslashes of WordPress', static function () {
+	$divi = new DFV_Source_Divi();
+	$text = 'He said "hello" at O\'Hara, C:\\temp';
+	$divi->on_submit( array( 'name' => array( 'label' => 'Name', 'value' => addslashes( "Nur'Aisyah" ) ), 'email' => array( 'label' => 'Email', 'value' => addslashes( "o'neil@example.com" ) ), 'message' => array( 'label' => 'Message', 'value' => addslashes( $text ) ), 'box' => array( 'label' => 'Box', 'value' => array( addslashes( "it's" ) ) ) ), false, array() );
+	same( 'the lead has the text of the visitor', array( 'name' => "Nur'Aisyah", 'email' => "o'neil@example.com", 'message' => $text, 'box' => array( "it's" ) ), rows()[0]['fields'] );
+} );
+
 group( 'Names of fields', static function () {
 	lead( array( '姓名' => '张三', 'Tel.1' => '1', 'tel1' => '2', '???' => 'x', 'Größe' => 'L', 0 => 'zero' ) );
 	same( 'no field is lost', array( '姓名' => '张三', 'tel1' => '1', 'tel1_2' => '2', 'field' => 'x', 'größe' => 'L', 0 => 'zero' ), rows()[0]['fields'] );

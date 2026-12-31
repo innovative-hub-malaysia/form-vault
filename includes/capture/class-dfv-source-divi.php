@@ -155,6 +155,7 @@ class DFV_Source_Divi implements DFV_Source_Interface {
 				continue;
 			}
 
+			$value          = wp_unslash( $value ); // Divi takes it from $_POST as it is, with the backslashes that WordPress adds.
 			$fields[ $key ] = is_array( $value ) ? array_map( 'strval', $value ) : (string) $value;
 		}
 
