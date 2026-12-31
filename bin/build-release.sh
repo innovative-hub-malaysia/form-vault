@@ -78,6 +78,7 @@ done
 
 # The commit for the tag in the old repository, see above.
 OLD_COMMIT=$(
+  set -e # bash switches it off in $( ... )
   SOURCE=$(git rev-parse HEAD)
   GIT_DIR=$(git rev-parse --absolute-git-dir)
   GIT_WORK_TREE="$TMP/$OLD"
@@ -98,6 +99,7 @@ echo "tag for $OLD: $OLD_COMMIT"
 # What is on GitHub for this version: "create" (no Release), "upload" (a draft without a file), "edit" (a draft with
 # the same zip), "done". A draft is what gh leaves when it breaks in the middle. Everything else is a stop.
 todo() {
+  set -e # bash switches it off in $( ... )
   local repo="$OWNER/$1" zip="$1-$VERSION.zip" draft files
   draft=$(gh release list --repo "$repo" --limit 1000 --json tagName,isDraft --jq ".[] | select(.tagName == \"$TAG\") | .isDraft")
   [ -n "$draft" ] || { echo create; return; }

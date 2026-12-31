@@ -91,14 +91,18 @@ file_put_contents( "$box/github/divi-form-vault/release.json", json_encode( $dra
 $r = $publish();
 same( 'a draft with the zip is published', array( '', $all, array( 'release edit divi-form-vault' ) ), array( $r[0] ? $r[1] : '', $there(), $log() ) );
 
-file_put_contents( "$box/github/fail", 'release list form-vault' );
+file_put_contents( "$box/github/divi-form-vault/release.json", json_encode( $draft ) );
+file_put_contents( "$box/github/fail", 'release view divi-form-vault' );
 $r = $publish();
-same( 'GitHub does not answer: stop', array( 1, array() ), array( $r[0], $log() ) );
-unlink( "$box/github/fail" );
-
-// An existing Release with something else in it.
+same( 'GitHub does not say what is in a draft: stop', array( 1, array() ), array( $r[0], $log() ) );
 $zip  = glob( "$box/github/form-vault/assets/*.zip" )[0];
 $good = file_get_contents( $zip );
+$new();
+file_put_contents( "$box/github/fail", 'release list divi-form-vault' );
+$r = $publish();
+same( 'GitHub does not say if there is a Release: stop, nothing is pushed', array( 1, array(), array( 0, '', 0 ), array( 0, '', 0 ) ), array_merge( array( $r[0], $log() ), array_values( $there() ) ) );
+
+// An existing Release with something else in it.
 foreach ( array( 'another file' => 'extra.txt', 'a changed file' => 'form-vault/readme.txt' ) as $name => $file ) {
 	$new();
 	file_put_contents( $zip, $good );

@@ -48,6 +48,7 @@ if ( 'release create' !== $what ) {
 }
 switch ( $what ) {
 	case 'release view':
+		$fails && stop( 'no answer' );
 		'assets' === option( '--json' ) && '.assets[].name' === option( '--jq' ) || stop( 'unknown question' );
 		exit( $files ? implode( "\n", $files ) . "\n" : '' );
 	case 'release download':
