@@ -40,18 +40,22 @@ and constants keep their old names (`dfv_`), see the comment in `form-vault.php`
    plugin loads safely (admin + data available) and says "No supported form
    found".
 3. On a site with the old "Divi Contact Form DB" or "Advanced CF7 DB": a notice
-   offers to copy their enquiries. Nothing starts without a click. The page goes on by itself and says
-   at the end "655 of 655". Then it deactivates the old plugin (or tells you to),
+   offers to copy their enquiries, until somebody imports or presses "Not now".
+   After that, also after an update that knows one more old plugin, the button is
+   under Settings > Data & Privacy. Nothing starts without a click. The page goes
+   on by itself and says at the end "655 of 655". Then it deactivates the old plugin (or tells you to),
    but not when one enquiry could not be copied. Old data is never modified or
    deleted. An enquiry that both plugins saved at the same time is not copied, and
    entries in the trash of the old plugin stay there. Pressing again copies only
-   what was never copied: a lead that somebody deleted in Form Vault stays deleted.
+   what was never copied: a copied lead that somebody deleted in Form Vault stays
+   deleted. One that Form Vault saved itself, and that was deleted before the first
+   import, comes back from the old plugin, because nothing about it is kept.
    For this the option `dfv_import_copied` keeps the numbers of the copied
    entries, nothing else. Version 1 did not keep them. If its import left
    something out, a lead that was deleted before the update can come back, and the
    text above the button says so. When the database does not answer, the import
    stops, the old plugin stays on, and the button goes on from there. When a
-   person asks to be erased, delete the enquiry in the old plugin first.
+   person asks to be erased, delete the enquiry in the old plugin too.
 4. Configure under **Form Vault > Settings** - two tabs: **Settings**
    (attribution, spam, GA4) and **Data & Privacy** (what is stored, export,
    manual delete tools, legacy import, uninstall behaviour). Defaults are
@@ -230,8 +234,9 @@ Another plugin can have a copy of this folder inside. It does not need
    table and settings.
 2. **Say that it is there:** write its own plugin file (`name/name.php`) in the
    option `form_vault_home`. As long as that file is there, deleting the single
-   plugin Form Vault never deletes the leads, also with "Delete all data on
-   uninstall" on and also while the other plugin is switched off.
+   plugin Form Vault (2.1.0 or newer) never deletes the leads, also with "Delete
+   all data on uninstall" on and also while the other plugin is switched off.
+   Versions before 2.1.0 do not know this option: update the single plugin first.
 3. **Switched on and off:** call `DFV_Activator::activate()` and
    `DFV_Deactivator::deactivate()` (load `includes/class-dfv-activator.php` and
    `includes/class-dfv-deactivator.php` first). WordPress does not run our own
@@ -257,13 +262,19 @@ Its code from version 1.3.0 to 2.1.8 was read on 2026-12-31. The two tables are
   `created` is GMT. When both say the same, it is such an entry and `created` is
   taken. In all other cases `submit_time` is taken, because for an entry that came
   from a CSV file `created` is only the time of that import. One case cannot be
-  seen: a database that moved to a server with another time zone can have a
-  shifted `created`. Then entries up to version 1.9.2 can be some hours wrong.
+  seen: `created` can be shifted when the database moved to a server with another
+  time zone, or for one hour a year when that server has summer time. Then entries
+  up to version 1.9.2 can be some hours wrong.
   Compare two or three with their emails.
 - **Codes of HTML.** Up to version 1.8.7 it saved `&amp;` for `&`. That is turned
-  back, only when it is exactly what that plugin makes.
+  back when the whole text looks like it. So the rare visitor who typed `&amp;`
+  gets `&`.
 - **Files** stay in `uploads/advanced-cf7-upload`. The lead has the address, so
-  keep that folder.
+  keep that folder. Form Vault keeps no files: when the old plugin is off, a new
+  file is only in the email.
+- **Both plugins on at the same time:** the same enquiry is not copied. The answer
+  to a captcha and the address of a file do not count for this.
+- The IP address is copied when the setting for it is on.
 - The form has the name of today. A form that is deleted is called "Form 12".
 - An enquiry with only empty fields is not copied, and the page says how many.
 

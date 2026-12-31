@@ -582,7 +582,7 @@ class DFV_Store {
 	public static function live_between( $from, $to, $extra ) {
 		global $wpdb;
 		$table = DFV_Install::table_name();
-		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT submitted_at, fields FROM {$table} WHERE source <> 'legacy' AND submitted_at >= %s AND submitted_at <= %s", gmdate( 'Y-m-d H:i:s', self::unix( $from ) - $extra ), gmdate( 'Y-m-d H:i:s', self::unix( $to ) + $extra ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT submitted_at, source, form_id, fields FROM {$table} WHERE source <> 'legacy' AND submitted_at >= %s AND submitted_at <= %s", gmdate( 'Y-m-d H:i:s', self::unix( $from ) - $extra ), gmdate( 'Y-m-d H:i:s', self::unix( $to ) + $extra ) ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 		return array_map( array( __CLASS__, 'decode_row' ), (array) $rows );
 	}
 

@@ -226,7 +226,7 @@ group( 'Import: deleted before the update from version 1', static function () {
 	version_1();
 	gone_in_version_1( 'id IN ( 1, 5 )' ); // The oldest, and the one with the highest number.
 	DFV_Onboarding::init();
-	same( 'the text can promise it', 1, preg_match( '/never brings back what you deleted in Form Vault/', import_part() ) );
+	same( 'the text can promise it', 1, preg_match( '/never brings back a copied enquiry that you deleted here/', import_part() ) );
 	press();
 	same( 'version 1 had copied everything: only the new one comes', array( 'P2', 'P3', 'P4', 'P6' ), names() );
 } );
@@ -399,7 +399,7 @@ group( 'Import: the offer', static function () {
 	$GLOBALS['user']['caps'] = array( 'manage_options' );
 	old_entry( 1, array( 'Name' => 'Ann' ) );
 	update_option( 'dfv_onboarding_pending', 1 );
-	same( 'what to do when somebody asked to be erased, before the click', array( 1, 1 ), array( preg_match( '/asked to be erased\? Delete their enquiry in the old plugin first/', import_notice() ), preg_match( '/asked to be erased\? Delete their enquiry in the old plugin first/', import_part() ) ) );
+	same( 'what to do when somebody asked to be erased, before the click', array( 1, 1 ), array( preg_match( '/asked to be erased\? Delete their enquiry in the old plugin too\./', import_notice() ), preg_match( '/asked to be erased\? Delete their enquiry in the old plugin too\./', import_part() ) ) );
 } );
 
 group( 'Import: a website that did it with version 1', static function () {
@@ -521,12 +521,12 @@ function cf7db_all() {
 
 group( 'Import from Advanced CF7 DB: one entry', static function () {
 	cf7db_tables();
-	cf7db_entry( 7, array( 'your-name' => "Nur'Aisyah", 'Your-Email' => 'aisyah@example.com', '电话' => '0123', 'topic' => array( 'Price', 'Visit' ), 'your-message' => "Line 1\nLine 2 \"quoted\" C:\\temp", 'empty' => '', '_wpcf7_container_post' => '5', 'g-recaptcha-response' => 'xyz', '_double' => '1' ), '2024-03-01 01:30:00', array( 'own' => array( 'submit_user_id' => '7' ) ) );
+	cf7db_entry( 7, array( 'your-name' => "Nur'Aisyah", 'Your-Email' => 'aisyah@example.com', '电话' => '0123', 'topic' => array( 'Price', 'Visit' ), 'your-message' => "Line 1\nLine 2 \"quoted\" C:\\temp", 'empty' => '', '_wpcf7_container_post' => '5', 'g-recaptcha-response' => 'xyz', '_double' => '1' ), '2024-03-01 01:30:00' );
 	$before = cf7db_all();
 	press();
 	$r = rows()[0];
 	same( 'every field with the name that a new enquiry has, nothing of the protection against robots', array( 'your-name' => "Nur'Aisyah", 'your-email' => 'aisyah@example.com', '电话' => '0123', 'topic' => "Price\nVisit", 'your-message' => "Line 1\nLine 2 \"quoted\" C:\\temp", 'empty' => '', 'double' => '1', '_legacy_ref' => 'cf7db:advanced-cf7-db:7' ), $r['fields'] );
-	same( 'date, form, IP address, user', array( '2024-03-01 01:30:00', '12', 'Contact form 1', '198.51.100.7', '7', 'read', 'legacy' ), array_map( 'strval', array( $r['submitted_at'], $r['form_id'], $r['form_name'], $r['ip'], $r['user_id'], $r['status'], $r['source'] ) ) );
+	same( 'date, form, IP address', array( '2024-03-01 01:30:00', '12', 'Contact form 1', '198.51.100.7', 'read', 'legacy' ), array_map( 'strval', array( $r['submitted_at'], $r['form_id'], $r['form_name'], $r['ip'], $r['status'], $r['source'] ) ) );
 	same( 'nothing is changed in the old tables', $before, cf7db_all() );
 	lead( array( 'your-name' => 'Ben' ), array( 'source' => 'cf7', 'form_id' => '12', 'form_name' => 'Contact form 1' ) );
 	same( 'old and new enquiries of a form stand together', array( 12 => 'Contact form 1' ), DFV_Store::forms() );
@@ -592,9 +592,10 @@ group( 'Import from Advanced CF7 DB: many, the button, and again', static functi
 	same( 'the offer names the plugin and the number', array( 1, 0, 0 ), array( preg_match( '/The old plugin "Advanced CF7 DB" saved 450 enquiries here\./', $offer ), substr_count( $offer, 'Divi' ), substr_count( $offer, 'switched off' ) ) );
 	same( 'no word about files when there are none', 0, substr_count( $offer, 'advanced-cf7-upload' ) );
 	mkdir( ABSPATH . 'wp-content/uploads/advanced-cf7-upload', 0777, true );
-	same( 'with files: keep the folder', 1, substr_count( import_notice(), 'keep the folder uploads/advanced-cf7-upload' ) );
-	wipe( ABSPATH . 'wp-content/uploads' );
+	same( 'with files: keep the folder', array( 1, 0 ), array( substr_count( import_notice(), 'keep the folder uploads/advanced-cf7-upload' ), substr_count( import_notice(), 'only in the email' ) ) );
 	update_option( 'active_plugins', array( 'advanced-cf7-db/advanced-cf7-db.php', 'sb_divi_contact_form_db/sb_divi_contact_form_db.php', 'contact-form-7/wp-contact-form-7.php' ) );
+	same( 'it is on, and it keeps files: the offer says that Form Vault does not', 1, substr_count( import_notice(), 'a file that a visitor sends is only in the email' ) );
+	wipe( ABSPATH . 'wp-content/uploads' );
 	same( 'it is on: the offer says that it will be switched off', 1, substr_count( import_notice(), 'the old plugin is switched off' ) );
 	press( 1 );
 	same( 'the first piece', array( 200, true, 1 ), array( count( rows() ), DFV_Import::state()['running'], substr_count( import_part(), 'Copying: 200 of 450.' ) ) );
@@ -628,6 +629,39 @@ group( 'Import from Advanced CF7 DB: while both plugins were on', static functio
 	same( 'the same enquiry is not there twice', array( 'cf7', 'legacy' ), array_column( rows(), 'source' ) );
 } );
 
+group( 'Import from Advanced CF7 DB: a real form while both plugins were on', static function () {
+	cf7db_tables();
+	$now  = gmdate( 'Y-m-d H:i:s' );
+	$url  = 'https://www.example.com/wp-content/uploads/advanced-cf7-upload/';
+	$form = new WPCF7_ContactForm( array( 'text*' => 'your-name', 'file' => 'cv', 'captchar' => 'pic', 'quiz' => 'sum', 'checkbox' => 'topic' ) );
+	$post = array( 'your-name' => 'Ann', 'cv' => 'a fingerprint', 'pic' => 'XK4P', 'sum' => '7', 'topic' => array( 'Price', 'Visit' ) );
+	visitor( 'mail_sent', $post, array( 'form' => $form, 'files' => array( 'cv' => array( '/var/www/uploads/wpcf7_uploads/0123/my cv.pdf' ) ) ) );
+	cf7db_entry( 1, array( 'cv' => $url . 'my-cv2026123108.pdf' ) + $post, $now );
+	press();
+	same( 'with a file and a captcha: not there twice', array( 'cf7' ), array_column( rows(), 'source' ) );
+	cf7db_entry( 2, array( 'your-name' => 'Ben', 'cv' => $url . 'my-cv2026123109.pdf' ) + $post, $now );
+	cf7db_entry( 3, array( 'cv' => $url . 'my-cv2026123108.pdf' ) + $post, $now, array( 'form' => 13 ) );
+	press();
+	same( 'another person, and another form: there', array( 'cf7', 'legacy', 'legacy' ), array_column( rows(), 'source' ) );
+	cf7db_entry( 4, array( 'cv' => $url . 'only.pdf', 'pic' => 'XK4P' ), $now );
+	press();
+	same( 'only a file and nothing to compare: there', 4, count( rows() ) );
+	visitor( 'mail_sent', array( 'your-name' => 'Eve', 'cv' => '' ) + $post, array( 'form' => $form ) );
+	cf7db_entry( 5, array( 'your-name' => 'Eve', 'cv' => $url . 'lost.pdf' ) + $post, $now );
+	press();
+	same( 'the file is only in the old one: there', array( 'cf7', 'legacy', 'legacy', 'legacy', 'cf7', 'legacy' ), array_column( rows(), 'source' ) );
+} );
+
+group( 'Import from Advanced CF7 DB: what a visitor cannot do', static function () {
+	cf7db_tables();
+	cf7db_entry( 1, array( 'your-name' => 'Ann', 'submit_user_id' => '1' ) );
+	cf7db_entry( 2, array( 'm' => 'Hello' ), '', array( 'created' => null, 'own' => array( 'submit_time' => null ) ) );
+	cf7db_entry( 3, array( 'm' => 'Hello' ), '', array( 'created' => null, 'own' => array( 'submit_time' => null ) ) );
+	press();
+	same( 'make himself a user of the website', array( 0, '1' ), array( (int) rows()[0]['user_id'], rows()[0]['fields']['submit_user_id'] ) );
+	same( 'two without any date are not one', 3, DFV_Store::count() );
+} );
+
 group( 'Import: two old plugins', static function () {
 	cf7db_tables();
 	for ( $i = 1; $i <= 3; $i++ ) {
@@ -648,7 +682,7 @@ group( 'Import: two old plugins', static function () {
 	old_entry( 4, array( 'Name' => 'D4' ), '2024-03-04 09:30:00' ); // One that came to the first one in the meantime.
 	$pages = press();
 	same( 'one click for all, the late one too', array( array( 'D1', 'D2', 'D3', 'C1', 'C2', 'C3', 'D4' ), 2, 1 ), array( names(), $pages, $GLOBALS['ended'] ) );
-	same( 'both are off', array( 1, array() ), array( preg_match( '/7 of 7/', import_notice() ), get_option( 'active_plugins' ) ) );
+	same( 'both are off', array( 1, array() ), array( preg_match( '/7 of 7.*The old plugins are switched off now/', import_notice() ), get_option( 'active_plugins' ) ) );
 	$s = form_vault_import_status();
 	same( 'complete', array( 7, true, true, 7, 0 ), array( $s['found'], $s['done'], $s['complete'], $s['moved'], $s['left'] ) );
 	press();

@@ -71,6 +71,44 @@ function lead( $fields, $more = array() ) {
 	return DFV_Capture::capture( $more + array( 'source' => 'divi', 'form_id' => 'f1', 'fields' => $fields ) );
 }
 
+/**
+ * A visitor sends the form: the steps of WPCF7_Submission::proceed(). One submission is one page load.
+ *
+ * @param string $end    Status at the end. "init" = PHP stopped while the email was being sent, "broken" = before that,
+ *                       so nobody knows if the fields were right.
+ * @param array  $posted What Contact Form 7 has after its own cleaning.
+ * @param array  $more   form, files, meta, twice.
+ */
+function visitor( $end, $posted = array( 'your-name' => 'Ann', 'your-email' => 'ann@example.com', 'your-message' => 'Hello' ), $more = array() ) {
+	foreach ( array( 'wpcf7_before_send_mail', 'wpcf7_mail_sent', 'wpcf7_mail_failed', 'shutdown' ) as $h ) {
+		unset( $GLOBALS['hooks'][ $h ] );
+	}
+	$source = new DFV_Source_CF7();
+	$source->register();
+	$s         = new WPCF7_Submission();
+	$s->form   = isset( $more['form'] ) ? $more['form'] : new WPCF7_ContactForm();
+	$s->posted = $posted;
+	$s->files  = isset( $more['files'] ) ? $more['files'] : array();
+	$s->meta   = ( isset( $more['meta'] ) ? $more['meta'] : array() ) + $s->meta;
+	WPCF7_Submission::$instance = $s;
+	$abort = false;
+	if ( ! in_array( $end, array( 'validation_failed', 'acceptance_missing', 'spam', 'broken' ), true ) ) {
+		do_action_ref_array( 'wpcf7_before_send_mail', array( $s->form, &$abort, $s ) );
+	}
+	$s->status = 'broken' === $end ? 'init' : $end;
+	if ( 'mail_sent' === $end ) {
+		do_action( 'wpcf7_mail_sent', $s->form );
+		empty( $more['twice'] ) || do_action( 'wpcf7_mail_sent', $s->form );
+	} elseif ( 'mail_failed' === $end ) {
+		do_action( 'wpcf7_mail_failed', $s->form );
+	}
+	if ( 'init' !== $end ) {
+		do_action( 'wpcf7_submit', $s->form, array( 'status' => $end ) );
+	}
+	do_action( 'shutdown' );
+	WPCF7_Submission::$instance = null;
+}
+
 /** What a page of wp-admin shows. */
 function shown( $call, ...$args ) {
 	ob_start();

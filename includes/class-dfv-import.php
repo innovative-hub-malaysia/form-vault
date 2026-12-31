@@ -487,7 +487,7 @@ class DFV_Import {
 		$copied += array( $name => array() );
 		$known   = array(); // In Form Vault already.
 		foreach ( $rows as $legacy ) {
-			if ( isset( $have[ $name . ':' . $legacy['id'] ] ) || ( $legacy['fields'] && self::saved_live( $legacy, $live ) ) ) {
+			if ( isset( $have[ $name . ':' . $legacy['id'] ] ) || ( $legacy['fields'] && self::saved_live( $legacy, $live, $src['type'] ) ) ) {
 				$known[ $legacy['id'] ]           = 1;
 				$copied[ $name ][ $legacy['id'] ] = 1;
 			}
@@ -658,23 +658,50 @@ class DFV_Import {
 	 * Did Form Vault save this entry itself? When both plugins are on, both save the same enquiry within seconds.
 	 *
 	 * "Advanced CF7 DB" puts several answers of one field on lines of their own, Form Vault puts a comma between them. So
-	 * commas do not count here.
+	 * commas do not count here. And two things it keeps in another way, see cf7db_twin().
 	 *
 	 * @param array   $legacy Entry of the old plugin.
 	 * @param array[] $live   Submissions that came in live around that time.
+	 * @param string  $type   Kind of the old plugin.
 	 * @return bool True only when every text of the entry is in one of them, so nothing gets lost.
 	 */
-	protected static function saved_live( array $legacy, array $live ) {
+	protected static function saved_live( array $legacy, array $live, $type ) {
 		$plain = static function ( $fields ) {
 			return preg_replace( '/[\s,]+/u', ' ', self::texts( $fields ) );
 		};
-		$texts = $plain( $legacy['fields'] );
 		foreach ( $live as $row ) {
-			if ( $texts && abs( strtotime( $row['submitted_at'] . ' UTC' ) - strtotime( $legacy['submitted_at'] . ' UTC' ) ) <= self::SAME_TIME && ! array_diff( $texts, $plain( $row['fields'] ) ) ) {
+			if ( abs( strtotime( $row['submitted_at'] . ' UTC' ) - strtotime( $legacy['submitted_at'] . ' UTC' ) ) > self::SAME_TIME ) {
+				continue;
+			}
+			$texts = $plain( self::CF7DB[0] === $type ? self::cf7db_twin( $legacy, $row ) : $legacy['fields'] );
+			if ( $texts && ! array_diff( $texts, $plain( $row['fields'] ) ) ) {
 				return true;
 			}
 		}
 		return false;
+	}
+
+	/**
+	 * The fields of an entry of "Advanced CF7 DB", without what cannot be in Form Vault's own copy of the same enquiry:
+	 *
+	 * - the answer to a captcha or a quiz. Form Vault does not store it, so its copy has no such field at all.
+	 * - the address of a file. Form Vault has the name of the file there.
+	 *
+	 * @param array $legacy Entry of the old plugin.
+	 * @param array $row    Submission that came in live.
+	 * @return array Empty when it is another form.
+	 */
+	protected static function cf7db_twin( array $legacy, array $row ) {
+		if ( 'cf7' !== $row['source'] || (string) $row['form_id'] !== $legacy['form_id'] ) {
+			return array();
+		}
+		$fields = array_intersect_key( $legacy['fields'], $row['fields'] );
+		foreach ( $fields as $key => $value ) {
+			if ( false !== strpos( $value, '/' . self::CF7DB_FILES . '/' ) && ! empty( $row['fields'][ $key ] ) ) {
+				unset( $fields[ $key ] );
+			}
+		}
+		return $fields;
 	}
 
 	/**
@@ -769,7 +796,7 @@ class DFV_Import {
 	 *
 	 * @param array $src   Descriptor.
 	 * @param int   $after Where the last piece ended.
-	 * @return array[] id, fields, form_id, form_name, page_id, page_url, submitted_at (GMT), and sometimes page_title, user_id, ip.
+	 * @return array[] id, fields, form_id, form_name, page_id, page_url, submitted_at (GMT), and sometimes page_title, ip.
 	 * @throws RuntimeException See check_read().
 	 */
 	protected static function read( array $src, $after ) {
@@ -784,7 +811,7 @@ class DFV_Import {
 	 *
 	 *   cf7_vdata        id, created
 	 *   cf7_vdata_entry  one line for each field: cf7_id (the form), data_id (= cf7_vdata.id), name, value. Besides the
-	 *                    fields of the form: submit_time, submit_ip, and submit_user_id from one of its add-ons.
+	 *                    fields of the form: submit_time and submit_ip.
 	 *
 	 * It knows no page, and nothing about the email. A file is the address of a copy in the folder CF7DB_FILES.
 	 *
@@ -805,7 +832,7 @@ class DFV_Import {
 		$dates = array_column( (array) $wpdb->get_results( "SELECT id, created FROM {$wpdb->prefix}cf7_vdata WHERE id IN ( {$in} )", ARRAY_A ), 'created', 'id' ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integers only.
 		self::check_read();
 
-		$own = array_fill_keys( array( 'submit_time', 'submit_ip', 'submit_user_id' ), '' );
+		$own = array_fill_keys( array( 'submit_time', 'submit_ip' ), '' );
 		$all = array();
 		foreach ( $lines as $line ) {
 			$id   = (int) $line['data_id'];
@@ -838,7 +865,6 @@ class DFV_Import {
 				'form_name'    => self::cf7_form_name( $one['form'] ),
 				'page_id'      => 0,
 				'page_url'     => '',
-				'user_id'      => absint( $one['own']['submit_user_id'] ),
 				'ip'           => $ips && DFV_Settings::get( 'store_ip' ) ? reset( $ips ) : '',
 				'submitted_at' => self::cf7db_time( $one['own']['submit_time'], isset( $dates[ $id ] ) ? (string) $dates[ $id ] : '' ),
 			);
@@ -1408,12 +1434,12 @@ class DFV_Import {
 	 * Try to switch the old plugins off that this import copied from. Never deletes them or their data.
 	 *
 	 * @param array $state State of the import.
-	 * @return bool True when one was on and none is on now.
+	 * @return int How many were switched off. 0 also when one could not be.
 	 */
 	public static function switch_off( array $state ) {
 		$files = self::active_plugins( array_keys( $state['ends'] ) );
 		if ( ! $files ) {
-			return false;
+			return 0;
 		}
 		if ( ! function_exists( 'deactivate_plugins' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
@@ -1421,6 +1447,6 @@ class DFV_Import {
 		foreach ( $files as $file ) {
 			deactivate_plugins( $file );
 		}
-		return ! self::active_plugins( array_keys( $state['ends'] ) );
+		return self::active_plugins( array_keys( $state['ends'] ) ) ? 0 : count( $files );
 	}
 }

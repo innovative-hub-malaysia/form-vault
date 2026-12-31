@@ -547,7 +547,7 @@ class DFV_Settings_Page {
 					),
 					array(
 						__( 'Where are the enquiries of "Divi Contact Form DB" or "Advanced CF7 DB"?', 'form-vault' ),
-						__( 'They can be copied with one button: Settings > Data & Privacy > Import from the old plugin. The old plugin keeps its own copy, and pressing the button again never makes doubles. Files that visitors sent are not copied, only their address. One that you delete in Form Vault does not come back. If you deleted it before the update to version 2, it can, and the text above the button says so. The time in "Keep enquiries for" counts for them too, but not in the first 30 days, and a notice says how many go and when.', 'form-vault' ),
+						__( 'They can be copied with one button: Settings > Data & Privacy > Import from the old plugin. The old plugin keeps its own copy, and pressing the button again never makes doubles. Files that visitors sent are not copied, only their address. A copied enquiry that you delete in Form Vault does not come back. If you deleted it before the update to version 2, it can, and the text above the button says so. The time in "Keep enquiries for" counts for them too, but not in the first 30 days, and a notice says how many go and when.', 'form-vault' ),
 					),
 					array(
 						__( 'Whom can I ask?', 'form-vault' ),

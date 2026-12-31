@@ -66,8 +66,8 @@ class DFV_Marks {
 			}
 			foreach ( $rows as $row ) {
 				$last = array( $row['submitted_at'], (int) $row['id'] );
-				if ( isset( $row['fields']['_double'] ) ) {
-					continue;
+				if ( isset( $row['fields']['_double'] ) || DFV_Import::NO_DATE === $row['submitted_at'] ) {
+					continue; // Nobody knows if two without a date came in the same second.
 				}
 				$row['time'] = (int) strtotime( $row['submitted_at'] . ' UTC' );
 				$first       = null;
