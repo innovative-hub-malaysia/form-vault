@@ -107,9 +107,11 @@ matrix. On a new client site: staging / behind a fresh backup - never live.
 - [ ] Export ALL streams a complete CSV.
 - [ ] Delete by id / date range / email each delete exactly the matching rows, after the confirm.
 - [ ] Legacy import row appears there while old data is detectable.
-- [ ] `wp cron event list | grep dfv` shows one daily `dfv_cleanup`. With "Delete leads older than" on Never it
-      deletes only form tests after 7 days.
-- [ ] "Delete leads older than" shows how many leads each choice would delete, before saving.
+- [ ] `wp cron event list | grep dfv` shows one daily `dfv_cleanup`.
+- [ ] New site: "Keep leads for" says 5 years. Each choice shows how many leads are older now.
+- [ ] Site updated from 1.x with leads older than 5 years: notice on the dashboard with number, date, export and
+      setting; `wp cron event run dfv_cleanup` deletes no lead in the first 30 days.
+- [ ] "Keep until I delete them": the notice is gone and nothing is deleted.
 - [ ] Tools > Export Personal Data and Erase Personal Data find the leads of one email address, and no others.
 
 ## 10. Reusability / polish

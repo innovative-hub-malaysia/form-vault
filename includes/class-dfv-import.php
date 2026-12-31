@@ -221,6 +221,10 @@ class DFV_Import {
 				continue;
 			}
 
+			if ( ! $imported ) {
+				DFV_Cleanup::wait(); // Before the first one: some may be older than the time that leads are kept.
+			}
+
 			$fields                = $legacy['fields'];
 			$fields['_legacy_ref'] = $ref;
 

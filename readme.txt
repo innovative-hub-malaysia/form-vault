@@ -33,8 +33,8 @@ Ground rules:
   configured in Settings.
 * You control the data (PDPA). It stores IP and attribution, so it provides
   export and delete tools, and it works with the personal data tools of
-  WordPress. Leads are kept until you delete them. You can switch on "Delete
-  leads older than ..."; it is off by default.
+  WordPress. Leads are kept for 5 years. You can choose 1 to 10 years, or "Keep
+  until I delete them".
 
 Works on any site with Divi or Contact Form 7. If the site previously used the "Divi Contact Form DB"
 plugin, existing submissions can be imported in one click on first activation.
@@ -48,9 +48,11 @@ plugin, existing submissions can be imported in one click on first activation.
   site that updates from 1.2.0 this starts by itself; the GA4 event for these
   forms stays off until you switch it on under Settings.
 * New: form tests. A submission with a field that starts with IHTEST is shown
-  as "Test", is not counted and is deleted after 7 days. "Mark genuine" keeps it.
-* New: Data & Privacy shows how long leads are kept, and can delete leads older
-  than a time that you choose. Off by default.
+  as "Test", is not counted and is deleted after 30 days. "Mark genuine" keeps it.
+* New: leads are kept for 5 years. Under Settings > Data & Privacy you can
+  choose 1 to 10 years, or "Keep until I delete them", and you see how many leads
+  are older. On a site that has leads already nothing is deleted in the first 30
+  days, and a notice says how many leads will go and when.
 * New: works with "Export Personal Data" and "Erase Personal Data" of WordPress.
 * New: the functions form_vault_status() and form_vault_has_test() for other
   plugins.

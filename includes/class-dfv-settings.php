@@ -52,11 +52,11 @@ class DFV_Settings {
 
 			// --- Privacy (PDPA) ------------------------------------------.
 			// We store these by default because attribution/anti-spam use them.
-			// Leads are deleted by hand, or by the daily clean-up when a person
-			// has chosen an age for it. 0 = never.
+			// Leads older than keep_years are deleted by the daily clean-up.
+			// 0 = kept until a person deletes them. See DFV_Cleanup.
 			'store_ip'                 => true,
 			'store_user_agent'         => true,
-			'delete_after_days'        => 0,
+			'keep_years'               => 5,
 
 			// --- Updates -------------------------------------------------.
 			// New releases install on their own (GitHub Releases). Off = still

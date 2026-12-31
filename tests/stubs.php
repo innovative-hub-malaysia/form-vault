@@ -35,6 +35,7 @@ function fresh() {
 	$GLOBALS['users']   = array();
 	$GLOBALS['inline']  = '';
 	$GLOBALS['transients'] = array();
+	$GLOBALS['screen']  = 'dashboard';
 	$_GET               = array();
 	$_POST              = array();
 	$_REQUEST           = array();
@@ -213,6 +214,9 @@ function is_serialized( $v ) {
 }
 function maybe_unserialize( $v ) {
 	return is_serialized( $v ) ? @unserialize( trim( $v ) ) : $v;
+}
+function get_current_screen() {
+	return (object) array( 'id' => $GLOBALS['screen'] );
 }
 function wp_kses( $t, $allowed ) {
 	return strip_tags( $t, '<' . implode( '><', array_keys( $allowed ) ) . '>' );
@@ -400,6 +404,9 @@ class WPDB_On_SQLite {
 		if ( preg_match( "/^SHOW TABLES LIKE ('.*')$/", $sql, $m ) ) {
 			$sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE $m[1]";
 		}
+		if ( preg_match( '/^DESCRIBE `(\w+)`$/', $sql, $m ) ) {
+			$sql = "SELECT name AS Field, type AS Type, CASE pk WHEN 1 THEN 'PRI' ELSE '' END AS Key, '' AS Extra FROM pragma_table_info( '$m[1]' )";
+		}
 		if ( 0 === strpos( $sql, 'CREATE TABLE' ) ) {
 			$sql = preg_replace( array( '/BIGINT UNSIGNED NOT NULL AUTO_INCREMENT/', '/,\s*PRIMARY KEY  \(id\)/', '/,\s*KEY \w+ \(\w+\)/' ), array( 'INTEGER PRIMARY KEY AUTOINCREMENT', '', '' ), $sql );
 		}
@@ -425,7 +432,7 @@ class WPDB_On_SQLite {
 		return $r ? $r[0] : null;
 	}
 	public function get_col( $sql ) {
-		return array_map( 'reset', (array) $this->get_results( $sql ) );
+		return array_map( 'current', (array) $this->get_results( $sql ) );
 	}
 	public function get_var( $sql ) {
 		$r = $this->get_row( $sql );

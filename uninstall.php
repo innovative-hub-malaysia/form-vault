@@ -45,5 +45,7 @@ delete_option( 'dfv_install_error' );
 delete_option( 'dfv_import_state' );
 delete_option( 'dfv_onboarding_pending' );
 delete_option( 'dfv_saving_since' );
+delete_option( 'dfv_delete_from' );
+delete_option( 'dfv_cleanup_log' );
 wp_clear_scheduled_hook( 'dfv_cleanup' );
 delete_transient( 'dfv_import_result' );

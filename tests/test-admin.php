@@ -48,7 +48,7 @@ group( 'CSV', static function () {
 group( 'Rights', static function () {
 	lead( array( 'a' => 'b' ) );
 	$_GET     = array( 'id' => 1, 'do' => 'delete' );
-	$_POST    = array( 'mode' => 'range', 'from' => '2020-01-01', 'to' => '2099-01-01', 'tab' => 'data', 'delete_after_days' => '365', 'purge_on_uninstall' => '1' );
+	$_POST    = array( 'mode' => 'range', 'from' => '2020-01-01', 'to' => '2099-01-01', 'tab' => 'data', 'keep_years' => '2', 'purge_on_uninstall' => '1' );
 	$handlers = array(
 		'row action' => array( array( 'DFV_Admin_List', 'handle_row_action' ), 'dfv_list_action', '_wpnonce' ),
 		'export'     => array( array( 'DFV_Admin_List', 'handle_export' ), 'dfv_list_action', '_wpnonce' ),
@@ -63,13 +63,13 @@ group( 'Rights', static function () {
 		$GLOBALS['user']['caps'] = array( 'manage_options' );
 		same( "$name: not without the secret of the page", 'nonce', shown( $h[0] ) );
 	}
-	same( 'nothing happened', array( 1, 0 ), array( count( rows() ), DFV_Settings::get( 'delete_after_days' ) ) );
+	same( 'nothing happened', array( 1, 5 ), array( count( rows() ), DFV_Settings::get( 'keep_years' ) ) );
 	$_REQUEST = array( 'dfv_settings_nonce' => 'nonce-dfv_save_settings' );
 	shown( $handlers['save'][0] );
-	same( 'an administrator can', array( 365, true, false ), array( DFV_Settings::get( 'delete_after_days' ), DFV_Settings::get( 'purge_on_uninstall' ), DFV_Settings::get( 'store_ip' ) ) );
+	same( 'an administrator can', array( 2, true, false ), array( DFV_Settings::get( 'keep_years' ), DFV_Settings::get( 'purge_on_uninstall' ), DFV_Settings::get( 'store_ip' ) ) );
 	$_POST = array( 'tab' => 'general', 'ga4_enabled' => '1' );
 	shown( $handlers['save'][0] );
-	same( 'the other tab does not change it', array( 365, true, false ), array( DFV_Settings::get( 'delete_after_days' ), DFV_Settings::get( 'ga4_enabled' ), DFV_Settings::get( 'ga4_cf7' ) ) );
+	same( 'the other tab does not change it', array( 2, true, false ), array( DFV_Settings::get( 'keep_years' ), DFV_Settings::get( 'ga4_enabled' ), DFV_Settings::get( 'ga4_cf7' ) ) );
 	$hooks = '';
 	foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( DFV_PLUGIN_DIR . 'includes', FilesystemIterator::SKIP_DOTS ) ) as $f ) {
 		$hooks .= file_get_contents( $f->getPathname() );
@@ -86,13 +86,13 @@ group( 'List', static function () {
 	$r    = rows();
 	same( 'a long Chinese name is shown', true, false !== strpos( $list->column_lead( $r[0] ), str_repeat( '名', 87 ) . '...' ) );
 	same( 'the email did not go out', true, false !== strpos( $list->column_state( $r[0] ), 'Email not sent' ) );
-	same( 'a test says so', 1, preg_match( '/Test<.*not counted, deleted after 7 days/', $list->column_state( $r[1] ) ) );
+	same( 'a test says so', 1, preg_match( '/Test<.*not counted, deleted after 30 days/', $list->column_state( $r[1] ) ) );
 	same( 'a sent one has no note', 0, preg_match( '/Email|Test/', $list->column_state( $r[2] ) ) );
 	$_GET = array( 'view' => 1 );
 	same( 'detail: the only copy', 1, preg_match( '/Email of the form.*NOT sent/s', shown( array( 'DFV_Admin_List', 'render' ) ) ) );
 	$_GET = array( 'view' => 2 );
 	$html = shown( array( 'DFV_Admin_List', 'render' ) );
-	same( 'detail of a test: why, until when, and the way out', 1, preg_match( '/Form test: .*will be deleted after ' . wp_date_kl( 7 ) . '.*Mark genuine/s', $html ) );
+	same( 'detail of a test: why, until when, and the way out', 1, preg_match( '/Form test: .*will be deleted after ' . wp_date_kl( 30 ) . '.*Mark genuine/s', $html ) );
 	$_GET                 = array( 'id' => 2, 'do' => 'genuine' );
 	$_REQUEST['_wpnonce'] = 'nonce-dfv_list_action';
 	shown( array( 'DFV_Admin_List', 'handle_row_action' ) );
@@ -116,8 +116,13 @@ group( 'Settings', static function () {
 		$$tab  = shown( array( 'DFV_Settings_Page', 'render' ) );
 	}
 	same( 'which forms were found', true, false !== strpos( $general, 'Found: Contact Form 7.' ) );
-	same( 'how long leads are kept today', true, false !== strpos( $data, 'Now: leads are kept until a person deletes them. Submissions here: 1. The oldest one is of 2020-01-01.' ) );
-	same( 'what a choice would delete', true, false !== strpos( $data, '2 years (would delete now: 1)' ) );
+	$text = trim( strip_tags( $data ) );
+	same( 'how long leads are kept, and how many are older', true, false !== strpos( $text, 'Leads older than 5 years are deleted for good, some every day.Submissions here: 1. The oldest one is of 2020-01-01. Older than 5 years now: 1.' ) );
+	same( 'the choice is 5 years, each one with its number', 1, preg_match( '~<option value="5" selected[^>]*>5 years \(older now: 1\)</option>.*<option value="10">10 years \(older now: 0\)</option><option value="0">Keep until I delete them</option>~', $data ) );
+	$_GET = array( 'tab' => 'data' );
+	settings( array( 'keep_years' => 0 ) );
+	$text = strip_tags( shown( array( 'DFV_Settings_Page', 'render' ) ) );
+	same( 'kept until a person deletes them', array( true, false ), array( false !== strpos( $text, 'Leads are kept until a person deletes them.' ), strpos( $text, 'are deleted for good, some' ) ) );
 	same( 'no old promise', 0, preg_match( '/never deletes anything|ever auto-deleted|deleted automatically/', $general . $data . $guide ) );
 	same( 'one text domain', array( 'form-vault' ), array_keys( $GLOBALS['domains'] ) );
 	same( 'no form at all', true, false !== strpos( (string) shown_notice(), 'No supported form found' ) );

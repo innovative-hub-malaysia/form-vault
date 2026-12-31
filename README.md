@@ -21,12 +21,12 @@ and constants keep their old names (`dfv_`), see the comment in `form-vault.php`
 | Capture core | Builder-agnostic pipeline: normalise -> attribute -> spam-check -> store -> announce |
 | Divi adapter | Hooks Divi's contact-form submit action, normalises the payload (the ONLY Divi-aware file) |
 | Contact Form 7 adapter | Saves an enquiry when the email was sent, and also when it failed; the lead says which. Not for spam, mistakes in the form, or forms with `do_not_store` |
-| Form tests | A submission by GuardNgin, or with a field that starts with `IHTEST`: visible as "Test", not counted, no GA4 event, deleted after 7 days |
+| Form tests | A submission by GuardNgin, or with a field that starts with `IHTEST`: visible as "Test", not counted, no GA4 event, deleted after 30 days |
 | Attribution | Front-end cookie keeps first + last touch UTMs, landing page, referrer; attached at capture |
 | Spam | Honeypot (JS-injected, Divi only, markup untouched) + heuristics; flags, never blocks |
 | Backend | Submissions list (filters, detail, bulk, CSV) + analytics + data/privacy tools |
 | GA4 | `generate_lead` with the shared IH schema (`lead_source`, `method`, page/form/utm/device) |
-| Personal data | WordPress tools "Export Personal Data" and "Erase Personal Data"; "Delete leads older than ...", off by default |
+| Personal data | WordPress tools "Export Personal Data" and "Erase Personal Data"; leads are deleted after 5 years, or after the time that is set (1 to 10 years, or never) |
 | Import | Detects the old "Divi Contact Form DB" data, one-click idempotent import, old data untouched |
 
 ## Install / first run
@@ -104,7 +104,15 @@ GA4: if the site runs GTM, events ride the existing dataLayer; else set a
 Measurement ID under Settings. The event for Contact Form 7 has its own switch:
 on for a new site, OFF on a site that updated from 1.2.0, because it may count
 these forms itself already. PDPA stance: export/delete tools under Settings >
-Data & Privacy. Leads are deleted by age only when a person switches that on.
+Data & Privacy.
+
+**How long leads are kept:** 5 years, unless the client chooses 1 to 10 years or
+"Keep until I delete them" under Settings > Data & Privacy. The daily clean-up
+deletes at most 500 leads a day and writes one line with the date and the number,
+shown on the same tab. On a website that has leads already, after the update to
+2.0.0 or after an import, the first deletion waits 30 days, and a notice in
+wp-admin says how many leads will go and when. Form Vault stores no uploaded
+files, only their names, so there are no files to delete with a lead.
 
 ## Verification status (first site: 2026-07-28)
 

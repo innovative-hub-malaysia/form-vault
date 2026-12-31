@@ -23,12 +23,13 @@ group( 'The word', static function () {
 	same( 'a link with the word cannot hide a lead', 2, DFV_Store::count( array( 'is_spam' => 0 ) ) );
 } );
 
-group( 'Seven days', static function () {
+group( 'Thirty days', static function () {
 	lead( array( 'm' => 'IHTEST old' ) );
 	lead( array( 'm' => 'IHTEST rescued' ) );
 	lead( array( 'm' => 'real' ) );
-	$GLOBALS['wpdb']->query( "UPDATE wp_dfv_submissions SET submitted_at = '" . gmdate( 'Y-m-d H:i:s', time() - 8 * DAY_IN_SECONDS ) . "'" );
+	$GLOBALS['wpdb']->query( "UPDATE wp_dfv_submissions SET submitted_at = '" . gmdate( 'Y-m-d H:i:s', time() - 31 * DAY_IN_SECONDS ) . "'" );
 	lead( array( 'm' => 'IHTEST new' ) );
+	$GLOBALS['wpdb']->query( "UPDATE wp_dfv_submissions SET submitted_at = '" . gmdate( 'Y-m-d H:i:s', time() - 29 * DAY_IN_SECONDS ) . "' WHERE id = 4" );
 	DFV_Store::update_fields( 2, array( 'is_spam' => 0 ) );
 	DFV_Cleanup::run();
 	same( 'only the old test is gone', array( 'IHTEST rescued', 'real', 'IHTEST new' ), array_column( array_column( rows(), 'fields' ), 'm' ) );

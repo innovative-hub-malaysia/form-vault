@@ -323,7 +323,7 @@ class DFV_List_Table extends WP_List_Table {
 	 */
 	protected function chip( $item ) {
 		if ( DFV_Store::TEST === (int) $item['is_spam'] ) {
-			return '<span style="color:#6b645c;font-weight:600" title="' . esc_attr( DFV_Formtest::explain( $item ) ) . '">' . esc_html__( 'Test', 'form-vault' ) . '</span><br><small>' . esc_html__( 'not counted, deleted after 7 days', 'form-vault' ) . '</small>';
+			return '<span style="color:#6b645c;font-weight:600" title="' . esc_attr( DFV_Formtest::explain( $item ) ) . '">' . esc_html__( 'Test', 'form-vault' ) . '</span><br><small>' . esc_html__( 'not counted, deleted after 30 days', 'form-vault' ) . '</small>';
 		}
 		if ( (int) $item['is_spam'] ) {
 			return '<span style="color:#b23b2e;font-weight:600">' . esc_html__( 'Spam', 'form-vault' ) . '</span>';

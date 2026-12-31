@@ -9,9 +9,8 @@
  *                       Spam protection, GA4 tracking, Updates. One form,
  *                       one save.
  *   2. Data & Privacy - the data itself: what is stored (IP/UA), CSV export,
- *                       how long leads are kept (forever, unless a person
- *                       chooses an age), manual delete tools (PDPA), the
- *                       legacy import, and uninstall behaviour.
+ *                       how long leads are kept, manual delete tools
+ *                       (PDPA), the legacy import, and uninstall behaviour.
  *   3. Guide          - (1.2.0) a read-only FAQ for whoever runs the site
  *                       after us: what the plugin does, the screens, the
  *                       states, and the usual "why is X not happening".
@@ -296,7 +295,7 @@ class DFV_Settings_Page {
 		self::checkbox_row( 'store_user_agent', __( 'User agent', 'form-vault' ), __( 'Used to derive the device (desktop / mobile / tablet).', 'form-vault' ), $s['store_user_agent'] );
 		echo '</tbody></table>';
 
-		self::retention( self::kept_days( $s ) );
+		self::retention();
 
 		self::divider();
 		echo '<h2>' . esc_html__( 'Uninstall', 'form-vault' ) . '</h2>';
@@ -451,7 +450,7 @@ class DFV_Settings_Page {
 					),
 					array(
 						__( 'What is a "Test"?', 'form-vault' ),
-						__( 'A submission with a field that is IHTEST or starts with that word, or a test that the plugin GuardNgin sent. It is in the list, but it is not counted as a lead and sends no GA4 event. It is deleted after 7 days. When a real enquiry looks like a test, choose Mark genuine and it stays.', 'form-vault' ),
+						__( 'A submission with a field that is IHTEST or starts with that word, or a test that the plugin GuardNgin sent. It is in the list, but it is not counted as a lead and sends no GA4 event. It is deleted after 30 days. When a real enquiry looks like a test, choose Mark genuine and it stays.', 'form-vault' ),
 					),
 					array(
 						__( 'How do I mark many leads at once?', 'form-vault' ),
@@ -530,7 +529,7 @@ class DFV_Settings_Page {
 					),
 					array(
 						__( 'How long are leads kept?', 'form-vault' ),
-						__( 'Until a person deletes them. On the Data & Privacy tab you can choose an age, for example 2 years. Then older leads are deleted once a day. This is off unless you switch it on. Only form tests are always deleted, after 7 days.', 'form-vault' ),
+						__( '5 years, unless you choose another time on the Data & Privacy tab: 1 to 10 years, or "Keep until I delete them". Older leads are deleted for good, some every day. After an update or an import of old leads this starts only after 30 days, and a notice tells you before. Form tests are deleted after 30 days.', 'form-vault' ),
 					),
 					array(
 						__( 'What happens if the plugin is deleted?', 'form-vault' ),
@@ -582,52 +581,63 @@ class DFV_Settings_Page {
 	}
 
 	/**
-	 * The saved age for "Delete leads older than", 0 = never.
-	 *
-	 * @param array $s Settings.
-	 * @return int
+	 * How long leads are kept: what happens now in words, the choice, and what was deleted.
 	 */
-	protected static function kept_days( $s ) {
-		return DFV_Cleanup::valid( isset( $s['delete_after_days'] ) ? $s['delete_after_days'] : 0 );
-	}
-
-	/**
-	 * How long leads are kept: today's state in words, and the choice.
-	 *
-	 * @param int $days Saved choice.
-	 */
-	protected static function retention( $days ) {
+	protected static function retention() {
+		$years   = DFV_Cleanup::years();
+		$start   = DFV_Cleanup::start();
 		$choices = DFV_Cleanup::choices();
 		$all     = DFV_Store::age();
 
 		self::divider();
 		echo '<h2>' . esc_html__( 'How long leads are kept', 'form-vault' ) . '</h2>';
 		echo '<p>';
-		if ( $days ) {
-			/* translators: %s: time, for example 2 years. */
-			echo esc_html( sprintf( __( 'Now: leads older than %s are deleted once a day.', 'form-vault' ), $choices[ $days ] ) );
+		if ( $years ) {
+			/* translators: %s: time, for example 5 years. */
+			echo '<strong>' . esc_html( sprintf( __( 'Leads older than %s are deleted for good, some every day.', 'form-vault' ), $choices[ $years ] ) ) . '</strong>';
+			if ( $start > time() ) {
+				/* translators: %s: date. */
+				echo ' ' . esc_html( sprintf( __( 'This starts on %s. Until then nothing is deleted.', 'form-vault' ), DFV_Store::local_time( gmdate( 'Y-m-d H:i:s', $start ), 'Y-m-d' ) ) );
+			}
 		} else {
-			esc_html_e( 'Now: leads are kept until a person deletes them.', 'form-vault' );
+			echo '<strong>' . esc_html__( 'Leads are kept until a person deletes them.', 'form-vault' ) . '</strong>';
 		}
+		echo '<br>';
+		/* translators: %s: number of submissions. */
+		echo esc_html( sprintf( __( 'Submissions here: %s.', 'form-vault' ), number_format_i18n( $all['count'] ) ) );
 		if ( $all['count'] ) {
-			/* translators: 1: number of submissions, 2: date. */
-			echo ' ' . esc_html( sprintf( __( 'Submissions here: %1$s. The oldest one is of %2$s.', 'form-vault' ), number_format_i18n( $all['count'] ), DFV_Store::local_time( $all['oldest'], 'Y-m-d' ) ) );
+			/* translators: %s: date. */
+			echo ' ' . esc_html( sprintf( __( 'The oldest one is of %s.', 'form-vault' ), DFV_Store::local_time( $all['oldest'], 'Y-m-d' ) ) );
+		}
+		if ( $years ) {
+			/* translators: 1: time, for example 5 years, 2: number of submissions. */
+			echo ' ' . esc_html( sprintf( __( 'Older than %1$s now: %2$s.', 'form-vault' ), $choices[ $years ], number_format_i18n( DFV_Store::count_older( DFV_Cleanup::limit( $years, time() ) ) ) ) );
 		}
 		echo '</p>';
+
 		echo '<table class="form-table" role="presentation"><tbody>';
-		echo '<tr><th scope="row"><label for="dfv_delete_after_days">' . esc_html__( 'Delete leads older than', 'form-vault' ) . '</label></th><td>';
-		echo '<select name="delete_after_days" id="dfv_delete_after_days">';
+		echo '<tr><th scope="row"><label for="dfv_keep_years">' . esc_html__( 'Keep leads for', 'form-vault' ) . '</label></th><td>';
+		echo '<select name="keep_years" id="dfv_keep_years">';
 		foreach ( $choices as $value => $label ) {
-			$old = $value && $all['count'] ? DFV_Store::age( $value ) : array( 'count' => 0 );
-			if ( $old['count'] ) {
-				/* translators: 1: time, 2: number of submissions. */
-				$label = sprintf( __( '%1$s (would delete now: %2$s)', 'form-vault' ), $label, number_format_i18n( $old['count'] ) );
+			if ( $value ) {
+				/* translators: 1: time, for example 5 years, 2: number of submissions. */
+				$label = sprintf( __( '%1$s (older now: %2$s)', 'form-vault' ), $label, number_format_i18n( DFV_Store::count_older( DFV_Cleanup::limit( $value, time() ) ) ) );
 			}
-			printf( '<option value="%d"%s>%s</option>', (int) $value, selected( $days, $value, false ), esc_html( $label ) );
+			printf( '<option value="%d"%s>%s</option>', (int) $value, selected( $years, $value, false ), esc_html( $label ) );
 		}
 		echo '</select>';
-		echo '<p class="description">' . esc_html__( 'Off unless you choose a time. Then Form Vault deletes older leads every day, for good, spam and imported ones too. Export them first if you need them later. Form tests are always deleted after 7 days.', 'form-vault' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'The number of older ones is what will be deleted. That includes spam and imported leads, and it cannot be undone. Export them first if you need them later. Form tests are always deleted after 30 days.', 'form-vault' ) . '</p>';
 		echo '</td></tr></tbody></table>';
+
+		$log = array_reverse( DFV_Cleanup::log() );
+		if ( $log ) {
+			echo '<details><summary>' . esc_html__( 'What was deleted by age', 'form-vault' ) . '</summary><p>';
+			foreach ( $log as $line ) {
+				/* translators: 1: date, 2: number of leads, 3: number of form tests. */
+				echo esc_html( sprintf( __( '%1$s: leads %2$s, form tests %3$s', 'form-vault' ), DFV_Store::local_time( gmdate( 'Y-m-d H:i:s', (int) $line['time'] ), 'Y-m-d' ), number_format_i18n( (int) $line['leads'] ), number_format_i18n( (int) $line['tests'] ) ) ) . '<br>';
+			}
+			echo '</p></details>';
+		}
 	}
 
 	/**
@@ -667,7 +677,7 @@ class DFV_Settings_Page {
 			$settings['store_ip']           = ! empty( $_POST['store_ip'] );
 			$settings['store_user_agent']   = ! empty( $_POST['store_user_agent'] );
 			$settings['purge_on_uninstall'] = ! empty( $_POST['purge_on_uninstall'] );
-			$settings['delete_after_days']  = DFV_Cleanup::valid( isset( $_POST['delete_after_days'] ) ? sanitize_text_field( wp_unslash( $_POST['delete_after_days'] ) ) : 0 );
+			$settings['keep_years']         = DFV_Cleanup::valid( isset( $_POST['keep_years'] ) ? sanitize_text_field( wp_unslash( $_POST['keep_years'] ) ) : 0 );
 		} else {
 			$model                               = isset( $_POST['attribution_model'] ) ? sanitize_key( wp_unslash( $_POST['attribution_model'] ) ) : 'both';
 			$settings['attribution_model']       = in_array( $model, array( 'last', 'first', 'both' ), true ) ? $model : 'both';

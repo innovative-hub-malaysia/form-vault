@@ -26,6 +26,11 @@ class DFV_Store {
 	const TEST = 2;
 
 	/**
+	 * A lead with an earlier date has a broken date, for example 1970 from an import. It is never deleted because of its age.
+	 */
+	const FIRST_DATE = '2000-01-01 00:00:00';
+
+	/**
 	 * Writable columns mapped to their $wpdb format specifier. `id` is omitted
 	 * (auto-increment). Anything not in this map is rejected on write.
 	 *
@@ -285,36 +290,48 @@ class DFV_Store {
 	}
 
 	/**
-	 * Delete submissions older than a number of days. For the daily clean-up only.
+	 * Delete the oldest submissions from before a moment. For the daily clean-up only.
 	 *
-	 * @param int  $days       Days, at least 7. Anything else deletes nothing.
-	 * @param bool $only_tests Only form tests.
+	 * SAFETY: refuses a moment that is not a real date or is in the last 29 days, and every row without a real date.
+	 *
+	 * @param string $before     GMT 'Y-m-d H:i:s'.
+	 * @param int    $limit      Number of rows at most.
+	 * @param bool   $only_tests Only form tests.
 	 * @return int Number of rows deleted.
 	 */
-	public static function delete_older( $days, $only_tests = false ) {
+	public static function delete_older( $before, $limit, $only_tests = false ) {
 		global $wpdb;
-		if ( ! is_int( $days ) || $days < 7 ) {
+		if ( ! is_string( $before ) || ! self::is_day( substr( $before, 0, 10 ) ) || self::unix( $before ) > time() - 29 * DAY_IN_SECONDS || (int) $limit < 1 ) {
 			return 0;
 		}
 		$table = DFV_Install::table_name();
-		$sql   = $wpdb->prepare( "DELETE FROM {$table} WHERE submitted_at < %s", gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		if ( $only_tests ) {
-			$sql .= $wpdb->prepare( ' AND is_spam = %d', self::TEST );
-		}
-		return (int) $wpdb->query( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+		$tests = $only_tests ? $wpdb->prepare( 'AND is_spam = %d', self::TEST ) : '';
+		$ids   = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$table} WHERE submitted_at < %s AND submitted_at >= %s {$tests} ORDER BY submitted_at ASC, id ASC LIMIT %d", $before, self::FIRST_DATE, (int) $limit ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$ids   = implode( ',', array_filter( array_map( 'intval', (array) $ids ) ) );
+		return '' === $ids ? 0 : (int) $wpdb->query( "DELETE FROM {$table} WHERE id IN ({$ids})" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integers only.
 	}
 
 	/**
-	 * How many submissions are older than a number of days, tests not counted, and when the oldest one came.
+	 * How many submissions are from before a moment, tests not counted.
 	 *
-	 * @param int $days Days.
-	 * @return array count (int), oldest (GMT date, empty when there is none).
+	 * @param string $before GMT 'Y-m-d H:i:s'.
+	 * @return int
 	 */
-	public static function age( $days = 0 ) {
+	public static function count_older( $before ) {
 		global $wpdb;
 		$table = DFV_Install::table_name();
-		$sql   = $wpdb->prepare( "SELECT COUNT(*) AS c, MIN(submitted_at) AS o FROM {$table} WHERE is_spam <> %d AND submitted_at < %s", self::TEST, gmdate( 'Y-m-d H:i:s', time() - (int) $days * DAY_IN_SECONDS ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$row   = $wpdb->get_row( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+		return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$table} WHERE is_spam <> %d AND submitted_at < %s AND submitted_at >= %s", self::TEST, $before, self::FIRST_DATE ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+	}
+
+	/**
+	 * How many submissions there are, tests not counted, and when the oldest one came.
+	 *
+	 * @return array count (int), oldest (GMT date, empty when there is none).
+	 */
+	public static function age() {
+		global $wpdb;
+		$table = DFV_Install::table_name();
+		$row   = $wpdb->get_row( $wpdb->prepare( "SELECT COUNT(*) AS c, MIN(submitted_at) AS o FROM {$table} WHERE is_spam <> %d", self::TEST ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 		return array(
 			'count'  => isset( $row['c'] ) ? (int) $row['c'] : 0,
 			'oldest' => isset( $row['o'] ) ? (string) $row['o'] : '',

@@ -126,11 +126,11 @@ group( 'GA4 after an update', static function () {
 	settings( null );
 	same( 'a new website: on', true, DFV_Settings::get( 'ga4_cf7' ) );
 	$old = DFV_Settings::defaults();
-	unset( $old['ga4_cf7'], $old['delete_after_days'] );
+	unset( $old['ga4_cf7'], $old['keep_years'] );
 	update_option( 'dfv_settings', $old );
 	forget_settings();
 	same( 'a website from before 2.0.0: off until a person switches it on', false, DFV_Settings::get( 'ga4_cf7' ) );
-	same( 'the event for Divi stays on, nothing is deleted', array( true, 0 ), array( DFV_Settings::get( 'ga4_enabled' ), DFV_Settings::get( 'delete_after_days' ) ) );
+	same( 'the event for Divi stays on', true, DFV_Settings::get( 'ga4_enabled' ) );
 } );
 
 group( 'An error of another plugin', static function () {

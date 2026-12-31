@@ -4,9 +4,9 @@
  *
  * A test is a submission that GuardNgin sends itself, or one with a field that is IHTEST or starts with that word. It
  * is saved with `is_spam` = 2 (DFV_Store::TEST). All figures ask for 0 (lead) or 1 (spam), so a test is in none of
- * them. There is no GA4 event for it, and it is deleted after 7 days.
+ * them. There is no GA4 event for it, and it is deleted after 30 days.
  *
- * A visitor can type that word too. Then only his own submission is not counted. It stays in the list for the 7 days,
+ * A visitor can type that word too. Then only his own submission is not counted. It stays in the list for the 30 days,
  * with the reason, and "Mark genuine" makes it a lead that stays.
  *
  * @package FormVault
@@ -22,7 +22,7 @@ class DFV_Formtest {
 	const WORD = 'IHTEST';
 
 	/** Days that a test stays in the list. */
-	const DAYS = 7;
+	const DAYS = 30;
 
 	/**
 	 * Is this submission a test?
