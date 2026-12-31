@@ -275,7 +275,7 @@ class DFV_Files {
 		$disk = null === $used ? null : self::on_disk();
 		return null === $disk ? null : array(
 			'all'   => count( $disk ),
-			'alone' => count( array_diff_key( $disk, $used ) ),
+			'alone' => count( array_diff_key( $disk, $used, self::left() ) ), // One that is left will still go.
 		);
 	}
 

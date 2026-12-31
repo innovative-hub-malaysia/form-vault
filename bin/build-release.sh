@@ -77,7 +77,7 @@ trap 'rm -rf "$TMP"' EXIT
 for SLUG in "$NEW" "$OLD"; do
   ZIP="$OUT/$SLUG-$VERSION.zip"
   rm -f "$ZIP" "$ZIP.sig"
-  git archive --format=tar --prefix="$SLUG/" HEAD | tar -x -C "$TMP"
+  git -c tar.umask=0022 -c core.autocrlf=false archive --format=tar --prefix="$SLUG/" HEAD | tar -x -C "$TMP" # Not the settings of this computer.
   if [ "$SLUG" = "$OLD" ]; then
     # The only two differences: the name of the main file, and the address of the updates in its header.
     sed "s#^\( \* Update URI: .*/\)$NEW/\$#\1$OLD/#" "$TMP/$OLD/$MAIN" > "$TMP/$OLD/$OLD.php"
@@ -120,11 +120,11 @@ sign() {
 }
 
 # What is on GitHub for this version: "create" (no Release), "upload" (a draft without a file), "sign" (the same zip, but
-# a signature is missing), "signedit" (the same in a draft), "edit" (a draft with all its files), "done". A draft is what
-# gh leaves when it breaks in the middle. Everything else is a stop. The old repository comes first: its zip can be there.
+# a signature is missing), "signedit" (a draft in which some files are missing), "edit" (a draft with all its files),
+# "done". A draft is what gh leaves when it breaks in the middle, and the small signatures are there before the zip. Everything else is a stop. The old repository comes first: its zip can be there.
 todo() {
   set -e # bash switches it off in $( ... )
-  local repo="$OWNER/$1" zip="$1-$VERSION.zip" old="$OLD-$VERSION.zip" draft files file more=""
+  local repo="$OWNER/$1" zip="$1-$VERSION.zip" old="$OLD-$VERSION.zip" draft files file more="" mine
   draft=$(gh release list --repo "$repo" --limit 1000 --json tagName,isDraft --jq ".[] | select(.tagName == \"$TAG\") | .isDraft")
   [ -n "$draft" ] || { echo create; return; }
   files=$(gh release view "$TAG" --repo "$repo" --json assets --jq '.assets[].name')
@@ -132,18 +132,29 @@ todo() {
   for file in $files; do
     [ "$file" = "$zip" ] || { [ "$1" = "$NEW" ] && { [ "$file" = "$zip.sig" ] || [ "$file" = "$old.sig" ]; }; } || { echo "the Release $TAG in $1 has the file $file - stop, look at it on GitHub" >&2; return 1; }
   done
-  printf '%s\n' "$files" | grep -qxF "$zip" || { echo "the Release $TAG in $1 does not have the file $zip - stop, look at it on GitHub" >&2; return 1; }
-  # A Release from before 2.3.0 has other times in the zip, so compare what is in it.
-  gh release download "$TAG" --repo "$repo" --pattern "$zip" --dir "$TMP/there/$1" >&2
-  unzip -q "$TMP/there/$1/$zip" -d "$TMP/there/$1/files" >&2
-  mkdir -p "$TMP/here/$1"
-  unzip -q "$OUT/$zip" -d "$TMP/here/$1" >&2
-  diff -r "$TMP/here/$1" "$TMP/there/$1/files" >&2 || { echo "the Release $TAG in $1 has another zip - stop, look at it on GitHub" >&2; return 1; }
+  if printf '%s\n' "$files" | grep -qxF "$zip"; then
+    # A Release from before 2.3.0 has other times in the zip, so compare what is in it. A name that is in it twice is a
+    # trick: WordPress takes the last one, and this comparison may see the first one.
+    gh release download "$TAG" --repo "$repo" --pattern "$zip" --dir "$TMP/there/$1" >&2
+    mine="$TMP/there/$1/$zip"
+    [ -z "$(unzip -Z1 "$mine" | LC_ALL=C sort | uniq -d)" ] || { echo "the Release $TAG in $1 has another zip, with a file in it twice - stop, look at it on GitHub" >&2; return 1; }
+    unzip -q "$mine" -d "$TMP/there/$1/files" >&2 </dev/null
+    mkdir -p "$TMP/here/$1"
+    unzip -q "$OUT/$zip" -d "$TMP/here/$1" >&2 </dev/null
+    diff -r "$TMP/here/$1" "$TMP/there/$1/files" >&2 || { echo "the Release $TAG in $1 has another zip - stop, look at it on GitHub" >&2; return 1; }
+  elif [ "$draft" = true ] && [ "$1" = "$NEW" ]; then
+    mine="$OUT/$zip"
+    printf '%s\n' "$mine" >> "$TMP/missing"
+    more=yes
+  else
+    echo "the Release $TAG in $1 does not have the file $zip - stop, look at it on GitHub" >&2
+    return 1
+  fi
   if [ "$1" = "$NEW" ]; then
     # Sign the zips that are there. A new one can have another fingerprint.
-    sign "$TMP/there/$NEW/$zip"
+    sign "$mine"
     mkdir -p "$TMP/there/sig"
-    for file in "$TMP/there/$NEW/$zip.sig" "$(old_zip).sig"; do
+    for file in "$mine.sig" "$(old_zip).sig"; do
       if printf '%s\n' "$files" | grep -qxF "$(basename "$file")"; then
         gh release download "$TAG" --repo "$repo" --pattern "$(basename "$file")" --dir "$TMP/there/sig" >&2
         cmp "$file" "$TMP/there/sig/$(basename "$file")" >&2 || { echo "the Release $TAG in $1 has a wrong signature $(basename "$file") - stop, look at it on GitHub" >&2; return 1; }

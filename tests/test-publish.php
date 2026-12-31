@@ -117,6 +117,34 @@ file_put_contents( "$box/github/form-vault/release.json", json_encode( array( 'd
 unlink( $sig );
 $r = $publish();
 same( 'a draft without a signature gets it before it is published', array( '', true, $all, array( 'release upload form-vault', 'release edit form-vault' ) ), array( $r[0] ? $r[1] : '', $signed(), $there(), $log() ) );
+// gh sends the files at the same time, and the small ones are there first.
+$zip = glob( "$box/github/form-vault/assets/*.zip" )[0];
+foreach ( array( 'both signatures' => array( $zip ), 'one signature' => array( $zip, $old ), 'the other signature' => array( $zip, $sig ) ) as $name => $gone ) {
+	file_put_contents( "$box/github/form-vault/release.json", json_encode( array( 'draft' => true ) + $new_draft ) );
+	array_map( 'unlink', $gone );
+	$r = $publish();
+	same( "a draft with $name and no zip gets the rest", array( '', true, $all, array( 'release upload form-vault', 'release edit form-vault' ) ), array( $r[0] ? $r[1] : '', $signed(), $there(), $log() ) );
+}
+$good = file_get_contents( $zip );
+unlink( $zip );
+$r = $publish();
+same( 'a public Release without its zip: stop', array( 1, true, array() ), array( $r[0], false !== strpos( $r[1], 'does not have the file' ), $log() ) );
+file_put_contents( $zip, $good );
+// A file twice in the zip: unzip can show the good one, WordPress takes the last one.
+$z = new ZipArchive();
+$z->open( $zip );
+$z->addFromString( 'form-vault/readme.tx2', 'x' );
+$z->close();
+file_put_contents( $zip, str_replace( 'form-vault/readme.tx2', 'form-vault/readme.txt', file_get_contents( $zip ) ) );
+$r = $publish();
+same( 'a file twice in the zip: stop', array( 1, true, array() ), array( $r[0], false !== strpos( $r[1], 'a file in it twice' ), $log() ) );
+file_put_contents( $zip, $good );
+$sh( 'git -C source config tar.umask 0077 && git -C source config core.autocrlf true' );
+$r = $publish();
+same( 'another computer with other settings of git: the same zips', array( '', $all, array() ), array( $r[0] ? $r[1] : '', $there(), $log() ) );
+$sh( 'cp source/build/form-vault-*.zip other.zip' );
+same( 'bit by bit', md5( $good ), md5_file( "$box/other.zip" ) );
+$sh( 'git -C source config --unset tar.umask; git -C source config --unset core.autocrlf' );
 foreach ( array( $sig, $old ) as $one ) {
 	$good = file_get_contents( $one );
 	file_put_contents( $one, base64_encode( str_repeat( 'x', 64 ) ) );

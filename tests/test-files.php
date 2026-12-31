@@ -236,6 +236,7 @@ group( 'Files: when something fails', static function () {
 	$_POST                   = array( 'do' => 'delete', 'ids' => array( lead( array( 'n' => 'x' ) ) ) );
 	$GLOBALS['user']['caps'] = array( 'manage_options' );
 	shown( array( 'DFV_Admin_List', 'handle_row_action' ) );
+	same( 'it is not counted with those that stay', array( 'all' => 1, 'alone' => 0 ), DFV_Files::count() );
 	same( 'also after a click', 1, preg_match( '/^1 enquiry deleted\. These files could not be deleted: b\.pdf\./', get_transient( 'dfv_said_0' )['text'] ) );
 	remove_filter( 'wp_delete_file', '__return_empty_string_for_test' );
 	DFV_Cleanup::run();

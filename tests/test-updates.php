@@ -81,6 +81,8 @@ foreach ( array( 'form-vault', 'divi-form-vault' ) as $slug ) {
 	file_put_contents( $file, 'a bad zip' );
 	same( "$slug: a bad one is deleted", array( $no( 'its signature is wrong' ), false ), array( $try( $slug, null, array( 'plugin' => DFV_PLUGIN_BASENAME ), $file ), is_file( $file ) ) );
 }
+DFV_Updates::init();
+same( 'WordPress asks us last, and says which plugin it is about', array( array( array( 'DFV_Updates', 'download' ), 4 ) ), $GLOBALS['hooks']['upgrader_pre_download'][ PHP_INT_MAX ] );
 same( 'another plugin is not our business', array( false, array() ), array( $try( 'form-vault', null, array( 'plugin' => 'other/other.php' ) ), $GLOBALS['asked'] ) );
 same( 'a theme, a new installation, or nothing', array( false, false, false ), array( $try( 'form-vault', null, array( 'theme' => 'x' ) ), $try( 'form-vault', null, array( 'type' => 'plugin', 'action' => 'install' ) ), $try( 'form-vault', null, null ) ) );
 $stop = new WP_Error( 'x', 'stopped by another plugin' );
