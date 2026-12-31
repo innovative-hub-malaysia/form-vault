@@ -294,14 +294,18 @@ class DFV_Store {
 	}
 
 	/**
-	 * Delete a single submission by id, with its second copies: the list shows them as one. (PDPA delete tools build on this.)
+	 * Delete submissions by id, with their second copies: the list shows them as one. (PDPA delete tools build on this.)
 	 *
-	 * @param int $id Row id.
-	 * @return bool
+	 * @param int|int[] $ids Row id, or several. Several at once: the whole table is read only once to see who needs a file.
+	 * @return bool Are they gone? All or none.
 	 */
-	public static function delete( $id ) {
-		$ids = implode( ',', array_merge( array( (int) $id ), self::copies( $id ) ) );
-		return false !== self::remove( "id IN ({$ids})" );
+	public static function delete( $ids ) {
+		$all = array_map( 'intval', (array) $ids );
+		foreach ( $all as $id ) {
+			$all = array_merge( $all, self::copies( $id ) );
+		}
+		$all = implode( ',', array_unique( $all ) );
+		return '' !== $all && false !== self::remove( "id IN ({$all})" );
 	}
 
 	/**
@@ -559,7 +563,8 @@ class DFV_Store {
 	/**
 	 * The files that the old plugin "Advanced CF7 DB" kept for its enquiries, see DFV_Files.
 	 *
-	 * @param string $and Only of some submissions: SQL that starts with AND, with its values in it.
+	 * @param string $and Only of some submissions: SQL that starts with AND, with its values in it. Empty = of all, and then
+	 *                    also what may be a file of an enquiry that cannot be read.
 	 * @return int[]|null Name of the file => number of the enquiry. Null when the database did not answer.
 	 */
 	public static function files( $and = '' ) {
@@ -577,7 +582,9 @@ class DFV_Store {
 			}
 			foreach ( $rows as $row ) {
 				$last = (int) $row['id'];
-				$out += array_fill_keys( DFV_Files::of( self::decode_row( $row ) ), $last );
+				$read = self::decode_row( $row );
+				$more = empty( $read['broken'] ) ? DFV_Files::of( $read ) : ( '' === $and ? DFV_Files::maybe( $row['fields'] ) : array() );
+				$out += array_fill_keys( $more, $last );
 			}
 		} while ( count( $rows ) === 1000 );
 		return $out;

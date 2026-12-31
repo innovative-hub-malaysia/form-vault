@@ -40,6 +40,9 @@ class DFV_Files {
 	/** Option: which files were deleted. Only the time and the number of the enquiry, no name. */
 	const LOG_OPTION = 'dfv_files_log';
 
+	/** Note in an enquiry that Form Vault saved itself, see note(). */
+	const NOTE = '_files';
+
 	/** Lines in the log. */
 	const LOG_LINES = 200;
 
@@ -75,7 +78,7 @@ class DFV_Files {
 		$fields = isset( $row['fields'] ) && is_array( $row['fields'] ) ? $row['fields'] : array();
 		$ref    = isset( $fields['_legacy_ref'] ) && is_string( $fields['_legacy_ref'] ) ? $fields['_legacy_ref'] : '';
 		$out    = array();
-		$note   = isset( $fields['_files'] ) && is_array( $fields['_files'] ) ? $fields['_files'] : array();
+		$note   = isset( $fields[ self::NOTE ] ) && is_array( $fields[ self::NOTE ] ) ? $fields[ self::NOTE ] : array();
 		$old    = isset( $row['source'] ) && 'legacy' === $row['source'] && 0 === strpos( $ref, self::REF );
 		if ( ! $old && ! $note ) {
 			return $out;
@@ -95,7 +98,29 @@ class DFV_Files {
 	}
 
 	/**
+	 * Every text in an enquiry that cannot be read, because a bad backup has cut it off, for example: one of them can be the
+	 * name of a file. Nothing is deleted or shown because of it, but a file with such a name stays.
+	 *
+	 * @param string $json What is left of the fields.
+	 * @return string[]
+	 */
+	public static function maybe( $json ) {
+		$out = array();
+		if ( ! preg_match_all( '~"([^"\\\\]*+(?:\\\\.[^"\\\\]*+)*+)~', $json, $m ) ) {
+			return $out;
+		}
+		foreach ( $m[1] as $text ) {
+			$text  = json_decode( '"' . $text . '"' );
+			$out[] = is_string( $text ) ? (string) substr( (string) strrchr( '/' . trim( $text ), '/' ), 1 ) : '';
+		}
+		return array_filter( $out, array( __CLASS__, 'is_name' ) );
+	}
+
+	/**
 	 * Form Vault saved this enquiry itself, and the old plugin has the files of it: write their names into it.
+	 *
+	 * Only for a field in which Form Vault has the name of the same file. A visitor can type the address of another
+	 * person's file into a text field. Then both plugins have the address there, and an address has a "/".
 	 *
 	 * @param int   $id  Number of the enquiry.
 	 * @param array $old Fields of the same enquiry in the old plugin.
@@ -103,29 +128,54 @@ class DFV_Files {
 	public static function note( $id, array $old ) {
 		$files = array_filter( array_map( array( __CLASS__, 'name' ), $old ) );
 		$row   = $files ? DFV_Store::get( $id ) : null;
-		if ( ! $row || ! empty( $row['broken'] ) || ! is_array( $row['fields'] ) ) {
+		if ( ! $row || ! empty( $row['broken'] ) || isset( $row['fields'][ self::NOTE ] ) ) {
 			return;
 		}
-		$files = array_intersect_key( $files, $row['fields'] );
-		if ( $files && ! isset( $row['fields']['_files'] ) ) {
-			DFV_Store::update_fields( $id, array( 'fields' => $row['fields'] + array( '_files' => $files ) ) );
+		foreach ( $files as $key => $name ) {
+			$here = isset( $row['fields'][ $key ] ) ? (array) $row['fields'][ $key ] : array();
+			if ( false !== strpos( implode( ' ', $here ), '/' ) || ! DFV_Import::same_file( $old[ $key ], $here ) ) {
+				unset( $files[ $key ] );
+			}
 		}
+		if ( $files ) {
+			DFV_Store::update_fields( $id, array( 'fields' => $row['fields'] + array( self::NOTE => $files ) ) );
+		}
+	}
+
+	/**
+	 * The files of visitors that are in the folder. Every other question about a file on the server starts here, never with
+	 * a name from an enquiry: on some servers "PHOTO.JPG" opens photo.jpg, and that is the file of another person.
+	 *
+	 * @return string[]|null Name => path. Null when the folder cannot be read.
+	 */
+	protected static function on_disk() {
+		$dir = realpath( wp_upload_dir( null, false )['basedir'] . '/' . self::FOLDER );
+		if ( ! $dir || ! is_dir( $dir ) ) {
+			return array();
+		}
+		$list = @scandir( $dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- false is handled.
+		if ( ! $list ) {
+			return null;
+		}
+		$out = array();
+		foreach ( $list as $name ) {
+			$path = $dir . '/' . $name;
+			if ( self::is_name( $name ) && is_file( $path ) && ! is_link( $path ) ) {
+				$out[ $name ] = $path;
+			}
+		}
+		return $out;
 	}
 
 	/**
 	 * Where a file is on the server.
 	 *
-	 * @param string $name Name from name().
+	 * @param string $name Name from of().
 	 * @return string Empty when it is not there, or when it is not a file in that folder itself.
 	 */
 	public static function path( $name ) {
-		$dir  = realpath( wp_upload_dir( null, false )['basedir'] . '/' . self::FOLDER );
-		$file = $dir ? $dir . '/' . $name : '';
-		if ( '' === $file || is_link( $file ) || ! is_file( $file ) ) {
-			return '';
-		}
-		$real = realpath( $file );
-		return $real && dirname( $real ) === $dir ? $real : '';
+		$disk = self::on_disk();
+		return isset( $disk[ $name ] ) ? $disk[ $name ] : '';
 	}
 
 	/**
@@ -166,21 +216,19 @@ class DFV_Files {
 	public static function clean() {
 		$left = self::left();
 		$used = $left ? DFV_Store::files() : null;
-		if ( null === $used ) {
+		$disk = $left ? self::on_disk() : null;
+		if ( null === $used || null === $disk ) {
 			return; // Nothing to do, or the database did not answer. Then nobody knows if a file is still needed.
 		}
 		$stay = array();
 		$log  = self::log();
 		foreach ( $left as $name => $id ) {
-			$name = (string) $name;
-			// It was a good name when it was written down. An option can come from anywhere, so ask again.
-			$file = isset( $used[ $name ] ) || ! self::is_name( $name ) ? '' : self::path( $name );
-			if ( '' === $file ) {
+			if ( isset( $used[ $name ] ) || ! isset( $disk[ $name ] ) ) {
 				continue;
 			}
-			wp_delete_file( $file );
+			wp_delete_file( $disk[ $name ] );
 			clearstatcache();
-			if ( file_exists( $file ) ) {
+			if ( file_exists( $disk[ $name ] ) ) {
 				$stay[ $name ] = $id;
 			} else {
 				$log[] = array(
@@ -224,21 +272,11 @@ class DFV_Files {
 	 */
 	public static function count() {
 		$used = self::here() ? DFV_Store::files() : null;
-		$list = null === $used ? false : @scandir( wp_upload_dir( null, false )['basedir'] . '/' . self::FOLDER ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- false is handled.
-		if ( ! $list ) {
-			return null;
-		}
-		$out = array(
-			'all'   => 0,
-			'alone' => 0,
+		$disk = null === $used ? null : self::on_disk();
+		return null === $disk ? null : array(
+			'all'   => count( $disk ),
+			'alone' => count( array_diff_key( $disk, $used ) ),
 		);
-		foreach ( $list as $name ) {
-			if ( self::is_name( $name ) && '' !== self::path( $name ) ) {
-				++$out['all'];
-				$out['alone'] += isset( $used[ $name ] ) ? 0 : 1;
-			}
-		}
-		return $out;
 	}
 
 	/**

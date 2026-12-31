@@ -46,7 +46,7 @@ class DFV_Fields {
 			$key  = (string) $key;
 			$text = trim( self::text( $value ) );
 			if ( '_' === substr( $key, 0, 1 ) ) {
-				if ( '_files' !== $key && ! in_array( $key, DFV_Marks::NAMES, true ) ) { // The page shows the files itself, see DFV_Files.
+				if ( DFV_Files::NOTE !== $key && ! in_array( $key, DFV_Marks::NAMES, true ) ) { // The page shows the files itself, see DFV_Files.
 					$out['notes'][ $key ] = $text;
 				}
 			} elseif ( '' !== $text ) {

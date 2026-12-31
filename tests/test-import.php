@@ -662,6 +662,24 @@ group( 'Import from Advanced CF7 DB: a real form while both plugins were on', st
 	visitor( 'mail_sent', array( '_files' => 'x', '_files[cv]' => 'other.pdf' ) + $post, array( 'form' => new WPCF7_ContactForm( array( 'text*' => 'your-name', 'text' => '_files' ) ) ) );
 	same( 'a visitor cannot write this note', array(), DFV_Files::of( rows()[0] ) );
 	DFV_Store::delete( rows()[0]['id'] );
+	// The address of another person's file in a text field: both plugins save the same text.
+	mkdir( $dir, 0777, true );
+	file_put_contents( "$dir/victim.pdf", 'x' );
+	foreach ( array( $url . 'victim.pdf', 'https://<b>/advanced-cf7-upload/victim.pdf', " {$url}victim.pdf\n" ) as $i => $text ) {
+		$typed = array( 'your-name' => "Mallory $i", 'your-message' => $text );
+		visitor( 'mail_sent', $typed, array( 'form' => new WPCF7_ContactForm( array( 'text*' => 'your-name', 'textarea' => 'your-message' ) ) ) );
+		$mine = (int) max( array_column( rows(), 'id' ) );
+		cf7db_entry( 5 + $i, $typed, $now );
+		press();
+		same( "typed address $i: no note", array( array(), false ), array( DFV_Files::of( DFV_Store::get( $mine ) ), isset( DFV_Store::get( $mine )['fields']['_files'] ) ) );
+		DFV_Store::delete( $mine );
+		clearstatcache();
+		same( "typed address $i: the file stays", true, is_file( "$dir/victim.pdf" ) );
+	}
+	foreach ( rows() as $row ) {
+		DFV_Store::delete( $row['id'] );
+	}
+	wipe( ABSPATH . 'wp-content/uploads' );
 	$there = static function ( $what, $fields, $more = array() ) use ( $now, $post, $url ) {
 		static $id = 10;
 		$n = count( rows() );

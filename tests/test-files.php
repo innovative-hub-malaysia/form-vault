@@ -146,6 +146,29 @@ group( 'Files: an enquiry goes, and its file with it', static function () {
 	same( 'the settings show it', array( 1, 6 ), array( substr_count( $page, 'Files in the folder uploads/advanced-cf7-upload: 1. They came through the old plugin "Advanced CF7 DB".Files that belong to no enquiry in Form Vault: 1. They stay.' ), substr_count( $page, ', deleted together with it' ) ) );
 } );
 
+group( 'Files: a file that somebody else needs', static function () {
+	// On this server "PHOTO.JPG" may open photo.jpg.
+	old_files( 'photo.jpg' );
+	$ann = lead_with_file( array( 'n' => 'Ann', 'p' => file_url( 'photo.jpg' ) ) );
+	$cat = lead_with_file( array( 'n' => 'Cat', 'm' => file_url( 'PHOTO.JPG' ) ) );
+	same( 'the name in capitals is not this file', array( '', true ), array( DFV_Files::path( 'PHOTO.JPG' ), '' !== DFV_Files::path( 'photo.jpg' ) ) );
+	DFV_Store::delete( $cat );
+	same( 'so it stays', array( 'photo.jpg' ), files_there() );
+	// The enquiry of Ann is cut off by a bad backup. Its file is still hers.
+	foreach ( array( 3, 60 ) as $cut ) {
+		old_files( '名 1.pdf', '名1.pdf' );
+		$ann = lead_with_file( array( 'n' => 'Ann "x" \\', 'cv' => file_url( '名1.pdf' ), 'm' => str_repeat( 'x', 100 ) ) );
+		$ben = lead_with_file( array( 'n' => 'Ben', 'cv' => file_url( '名1.pdf' ) ) );
+		$GLOBALS['wpdb']->query( "UPDATE wp_dfv_submissions SET fields = substr( fields, 1, length( fields ) - $cut ) WHERE id = $ann" );
+		same( "cut $cut: it cannot be read", true, DFV_Store::get( $ann )['broken'] );
+		DFV_Store::delete( $ben );
+		same( "cut $cut: the file stays", true, in_array( '名1.pdf', files_there(), true ) );
+		DFV_Store::delete( $ann );
+		same( "cut $cut: nobody guesses the files of such an enquiry", true, in_array( '名1.pdf', files_there(), true ) );
+	}
+	same( 'a very long text that cannot be read', array( 'a.pdf' ), array_values( array_intersect( array( 'a.pdf' ), DFV_Files::maybe( '{"m":"' . str_repeat( '\\u540d\\"', 300000 ) . '","_files":{"cv":"a.pdf"},"x":"y' ) ) ) );
+} );
+
 group( 'Files: every other way to delete', static function () {
 	$old  = gmdate( 'Y-m-d H:i:s', time() - 6 * 366 * DAY_IN_SECONDS );
 	$make = static function () use ( $old ) {

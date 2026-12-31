@@ -71,7 +71,7 @@ class DFV_Privacy {
 		foreach ( $found['own'] as $row ) {
 			$data = array();
 			foreach ( $row['fields'] as $name => $value ) {
-				if ( ! in_array( $name, DFV_Marks::NAMES, true ) ) {
+				if ( DFV_Files::NOTE !== $name && ! in_array( $name, DFV_Marks::NAMES, true ) ) {
 					$data[] = array(
 						'name'  => ltrim( (string) $name, '_' ),
 						'value' => is_array( $value ) ? implode( ', ', array_map( 'strval', $value ) ) : (string) $value,

@@ -293,7 +293,8 @@ Its code from version 1.3.0 to 2.1.8 was read on 2026-12-31. The two tables are
   - `DFV_Files` is the only place that knows these files. An address counts only when
     it is the whole text of a field, in a lead with `_legacy_ref` from this old plugin (or in the note below),
     and the file is really in that folder. A file stays when another lead still has its
-    address: a visitor can type the address of a file of another person.
+    address: a visitor can type the address of a file of another person. What is left: when that other enquiry is not in
+    Form Vault, its file is deleted with the enquiry of the visitor who typed the address.
   - The names are written in the option `dfv_files_left` before the lead is deleted, and
     leave it with the file. The daily clean-up tries the rest again. `dfv_files_log` has
     the time and the number of the enquiry, no names.

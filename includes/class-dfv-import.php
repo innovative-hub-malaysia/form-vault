@@ -697,25 +697,37 @@ class DFV_Import {
 		if ( 'cf7' !== $row['source'] || (string) $row['form_id'] !== $legacy['form_id'] ) {
 			return array();
 		}
-		$plain  = static function ( $name ) {
-			return (string) preg_replace( '/[^\p{L}\p{N}]+/u', '', strtolower( rawurldecode( $name ) ) );
-		};
 		$fields = $legacy['fields'];
 		foreach ( $fields as $key => $value ) {
 			if ( ! isset( $row['fields'][ $key ] ) ) {
 				if ( preg_match( '/captcha|quiz/', $key ) ) {
 					unset( $fields[ $key ] );
 				}
-			} elseif ( false !== strpos( $value, '/' . DFV_Files::FOLDER . '/' ) ) {
-				foreach ( (array) $row['fields'][ $key ] as $file ) {
-					$name = $plain( pathinfo( (string) $file, PATHINFO_FILENAME ) );
-					if ( '' !== $name && 0 === strpos( $plain( wp_basename( $value ) ), $name ) ) {
-						unset( $fields[ $key ] );
-					}
-				}
+			} elseif ( false !== strpos( $value, '/' . DFV_Files::FOLDER . '/' ) && self::same_file( $value, $row['fields'][ $key ] ) ) {
+				unset( $fields[ $key ] );
 			}
 		}
 		return $fields;
+	}
+
+	/**
+	 * Is this the address of the copy that the old plugin made of a file? It writes something behind the name.
+	 *
+	 * @param string $address Address of the copy.
+	 * @param mixed  $names   What Form Vault saved in the same field: the name of the file, or several.
+	 * @return bool
+	 */
+	public static function same_file( $address, $names ) {
+		$plain = static function ( $name ) {
+			return (string) preg_replace( '/[^\p{L}\p{N}]+/u', '', strtolower( rawurldecode( $name ) ) );
+		};
+		foreach ( (array) $names as $name ) {
+			$name = $plain( pathinfo( (string) $name, PATHINFO_FILENAME ) );
+			if ( '' !== $name && 0 === strpos( $plain( wp_basename( $address ) ), $name ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

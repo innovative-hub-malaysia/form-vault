@@ -685,10 +685,7 @@ class DFV_Admin_List {
 			DFV_UI::say( $ids ? ( $id && isset( $text[ $do ] ) ? $text[ $do ] : $many ) : __( 'Nothing was ticked', 'form-vault' ) );
 			$url = $id ? self::url( $back, array( 'view' => $id ) ) : $url;
 		} elseif ( 'delete' === $do ) {
-			$gone = 0;
-			foreach ( $ids as $one ) {
-				$gone += DFV_Store::delete( $one ) ? 1 : 0;
-			}
+			$gone = DFV_Store::delete( $ids ) ? count( $ids ) : 0;
 			/* translators: %s: number of enquiries. */
 			$many  = sprintf( _n( '%s enquiry deleted', '%s enquiries deleted', $gone, 'form-vault' ), number_format_i18n( $gone ) );
 			$stuck = DFV_Files::warning();
