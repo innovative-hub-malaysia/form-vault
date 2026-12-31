@@ -219,6 +219,14 @@ group( 'A form without a name', static function () {
 	same( 'a saved name is never given to an older form', array( 'uuid-a' => 'Contact', 'uuid-x' => 'Contact 2' ), DFV_Store::forms() );
 } );
 
+group( 'The list is empty', static function () {
+	$list = new DFV_List_Table();
+	$_GET = array( 's' => 'nobody' );
+	same( 'really none, also with a filter', 1, preg_match( '/^No submissions yet\./', shown( array( $list, 'no_items' ) ) ) );
+	lead( array( 'name' => 'Ann' ) );
+	same( 'a search without a result, and the way back to all', 'Nothing found. <a href="https://www.example.com/wp-admin/admin.php?page=dfv-submissions">Clear the filter and show all</a>', shown( array( $list, 'no_items' ) ) );
+} );
+
 group( 'The list on a phone', static function () {
 	$list = new DFV_List_Table();
 	foreach ( array(

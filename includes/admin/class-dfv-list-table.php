@@ -381,9 +381,13 @@ class DFV_List_Table extends WP_List_Table {
 	}
 
 	/**
-	 * Empty-state text.
+	 * Text of an empty list: a search or filter found nothing, or there is really no submission.
 	 */
 	public function no_items() {
+		if ( DFV_Store::count() ) {
+			echo esc_html__( 'Nothing found.', 'form-vault' ) . ' <a href="' . esc_url( admin_url( 'admin.php?page=' . DFV_Admin_List::MENU_SLUG ) ) . '">' . esc_html__( 'Clear the filter and show all', 'form-vault' ) . '</a>';
+			return;
+		}
 		esc_html_e( 'No submissions yet. Every form of Divi or Contact Form 7 that a visitor sends lands here by itself.', 'form-vault' );
 	}
 }
