@@ -96,6 +96,11 @@ class DFV_Source_Divi implements DFV_Source_Interface {
 			}
 		}
 
+		// Divi 4 gives no name. The title of the page says more than an id, with a number for the second form on a page.
+		if ( '' === $form_name && $post_id ) {
+			$form_name = DFV_Store::name_from_page( get_the_title( $post_id ), isset( $info['contact_form_number'] ) ? absint( $info['contact_form_number'] ) + 1 : 1 );
+		}
+
 		// The submit URL: Divi posts back to the page itself, so the current
 		// request URL is the page the form lives on.
 		$page_url = home_url( isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '/' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- esc_url_raw applied in the core.

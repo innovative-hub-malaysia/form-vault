@@ -66,7 +66,7 @@ class DFV_Admin_List {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only list filtering.
 		$args = array();
 		if ( ! empty( $_GET['form'] ) ) {
-			$args['form_id'] = sanitize_text_field( wp_unslash( $_GET['form'] ) );
+			$args['form'] = sanitize_text_field( wp_unslash( $_GET['form'] ) );
 		}
 		if ( ! empty( $_GET['src'] ) ) {
 			$args['utm_source'] = sanitize_text_field( wp_unslash( $_GET['src'] ) );
@@ -127,6 +127,7 @@ class DFV_Admin_List {
 		echo '<a href="' . esc_url( $export_url ) . '" class="page-title-action">' . esc_html__( 'Export CSV', 'form-vault' ) . '</a>';
 		echo '<hr class="wp-header-end">';
 
+		echo '<style>.dfv-who{display:none}@media (max-width:782px){.dfv-who{display:block;color:#1d2327;overflow-wrap:anywhere}}</style>'; // A phone shows only the first column.
 		echo '<form method="get">';
 		echo '<input type="hidden" name="page" value="' . esc_attr( self::MENU_SLUG ) . '">';
 		$table->search_box( __( 'Search submissions', 'form-vault' ), 'dfv' );
@@ -222,7 +223,7 @@ class DFV_Admin_List {
 			__( 'Status', 'form-vault' )          => $row['status'] . ' / ' . self::kind_label( $row['is_spam'] ),
 			__( 'Email of the form', 'form-vault' ) => $mail,
 			__( 'Source', 'form-vault' )          => $row['source'],
-			__( 'Form', 'form-vault' )            => trim( $row['form_name'] . ' ' . $row['form_id'] ),
+			__( 'Form', 'form-vault' )            => trim( DFV_Store::form_label( $row, DFV_Store::form_names() ) . ' ' . $row['form_id'] ),
 			__( 'Page', 'form-vault' )            => trim( $row['page_title'] . ' ' . $row['page_url'] ),
 			__( 'UTM source / medium', 'form-vault' )   => trim( $row['utm_source'] . ' / ' . $row['utm_medium'], ' /' ),
 			__( 'UTM campaign', 'form-vault' )    => $row['utm_campaign'],
@@ -339,6 +340,7 @@ class DFV_Admin_List {
 			$out,
 			array( 'id', 'submitted_at_gmt', 'status', 'is_spam', 'source', 'form_id', 'form_name', 'page_id', 'page_title', 'page_url', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'landing_page', 'referrer', 'device', 'ip', 'fields_json', 'submitted_at_local' ) // Appended last so 1.1.0 column positions hold.
 		);
+		$names = DFV_Store::form_names();
 		foreach ( $rows as $row ) {
 			self::csv_line(
 				$out,
@@ -351,7 +353,7 @@ class DFV_Admin_List {
 						$row['is_spam'],
 						$row['source'],
 						$row['form_id'],
-						$row['form_name'],
+						DFV_Store::form_label( $row, $names ),
 						$row['page_id'],
 						$row['page_title'],
 						$row['page_url'],

@@ -463,7 +463,7 @@ class DFV_Settings_Page {
 					),
 					array(
 						__( 'How do I find a particular lead?', 'form-vault' ),
-						__( 'Use the search box above the list (it searches every submitted field) or narrow the list by form, campaign source, spam state, and date range with the filter bar. The date range follows the site\'s timezone setting.', 'form-vault' ),
+						__( 'Use the search box above the list (it searches every submitted field) or narrow the list by form, campaign source, spam state, and date range with the filter bar. The date range follows the site\'s timezone setting. A Divi form has no name of its own, so it is called after its page, with a number when there are two forms on the page.', 'form-vault' ),
 					),
 					array(
 						__( 'How do I get the leads into Excel or a CRM?', 'form-vault' ),

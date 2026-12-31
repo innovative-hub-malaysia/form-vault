@@ -112,11 +112,10 @@ class DFV_Admin_Analytics {
 		$top_pages = DFV_Store::group_count( 'page_id', $genuine, 8 );
 		$by_source = DFV_Store::group_count( 'utm_source', $genuine, 8 );
 		$by_camp   = DFV_Store::group_count( 'utm_campaign', $genuine, 8 );
-		$by_form     = DFV_Store::group_count( 'form_name', $genuine, 6 );
-		$by_form_col = 'form_name';
-		if ( empty( $by_form ) || ( 1 === count( $by_form ) && isset( $by_form[''] ) ) ) {
-			$by_form     = DFV_Store::group_count( 'form_id', $genuine, 6 );
-			$by_form_col = 'form_id';
+		$by_form   = self::rows_from( DFV_Store::form_counts( $genuine, 6 ), $list_url, 'form' );
+		$names     = DFV_Store::forms();
+		foreach ( $by_form as $i => $row ) {
+			$by_form[ $i ]['label'] = isset( $names[ $row['label'] ] ) ? (string) $names[ $row['label'] ] : $row['label'];
 		}
 		$by_device = DFV_Store::group_count( 'device', $genuine, 4 );
 
@@ -224,9 +223,7 @@ class DFV_Admin_Analytics {
 		echo '<div class="dfv-grid dfv-grid-2">';
 		echo '<div class="dfv-card">';
 		echo '<h2>' . esc_html__( 'By form', 'form-vault' ) . '</h2>';
-		// Link only when grouped by form_id - the list's form filter matches
-		// form_id, so linking form_name labels would filter to nothing.
-		self::bars( self::rows_from( $by_form, 'form_id' === $by_form_col ? $list_url : '', 'form' ), $all_time, __( 'No form identity on these leads yet - live captures carry it.', 'form-vault' ) );
+		self::bars( $by_form, $all_time, __( 'No form identity on these leads yet - live captures carry it.', 'form-vault' ) );
 		echo '</div>';
 		echo '<div class="dfv-card">';
 		echo '<h2>' . esc_html__( 'By device', 'form-vault' ) . '</h2>';

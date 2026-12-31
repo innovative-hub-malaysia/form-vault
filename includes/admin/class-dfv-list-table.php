@@ -21,6 +21,13 @@ if ( ! class_exists( 'WP_List_Table' ) ) {
 class DFV_List_Table extends WP_List_Table {
 
 	/**
+	 * Names of the forms, from DFV_Store::form_names().
+	 *
+	 * @var array
+	 */
+	protected $form_names = array();
+
+	/**
 	 * Constructor.
 	 */
 	public function __construct() {
@@ -130,8 +137,8 @@ class DFV_List_Table extends WP_List_Table {
 		echo '<div class="alignleft actions">';
 
 		echo '<select name="form"><option value="">' . esc_html__( 'All forms', 'form-vault' ) . '</option>';
-		foreach ( DFV_Store::forms() as $form => $name ) {
-			printf( '<option value="%s"%s>%s</option>', esc_attr( $form ), selected( $cur_form, (string) $form, false ), esc_html( $name ) );
+		foreach ( $this->form_names as $form => $name ) {
+			printf( '<option value="%s"%s>%s</option>', esc_attr( $form ), selected( $cur_form, (string) $form, false ), esc_html( $name['label'] ) );
 		}
 		echo '</select>';
 
@@ -176,7 +183,8 @@ class DFV_List_Table extends WP_List_Table {
 		$args['number']  = $per_page;
 		$args['offset']  = ( $paged - 1 ) * $per_page;
 
-		$this->items = DFV_Store::query( $args );
+		$this->items      = DFV_Store::query( $args );
+		$this->form_names = DFV_Store::form_names();
 
 		$this->set_pagination_args(
 			array(
@@ -223,7 +231,30 @@ class DFV_List_Table extends WP_List_Table {
 			'view'   => '<a href="' . esc_url( $view ) . '">' . esc_html__( 'View', 'form-vault' ) . '</a>',
 			'delete' => '<a href="' . esc_url( $delete ) . '" onclick="return confirm(' . esc_attr( wp_json_encode( __( 'Delete this submission permanently?', 'form-vault' ) ) ) . ');" style="color:#b32d2e">' . esc_html__( 'Delete', 'form-vault' ) . '</a>',
 		);
-		return $title . $this->row_actions( $actions );
+		return $title . '<span class="dfv-who">' . esc_html( self::who( $item['fields'] ) ) . '</span>' . $this->row_actions( $actions );
+	}
+
+	/**
+	 * Who sent it, for a phone: the name, or the first field with a text.
+	 *
+	 * @param mixed $fields Fields.
+	 * @return string
+	 */
+	protected static function who( $fields ) {
+		$name  = array();
+		$first = '';
+		foreach ( (array) $fields as $key => $value ) {
+			$text = is_scalar( $value ) && '_' !== substr( (string) $key, 0, 1 ) ? trim( (string) $value ) : '';
+			if ( '' === $text ) {
+				continue;
+			}
+			$first = '' === $first ? $text : $first;
+			if ( preg_match( '/^(your|full|first|last|contact)?[-_ ]?(name|nama)$|姓名|名字/', (string) $key ) ) {
+				$name[] = $text;
+			}
+		}
+		$who = $name ? implode( ' ', array_slice( $name, 0, 2 ) ) : $first;
+		return mb_strlen( $who, 'UTF-8' ) > 60 ? mb_substr( $who, 0, 57, 'UTF-8' ) . '...' : $who;
 	}
 
 	/**
@@ -262,7 +293,7 @@ class DFV_List_Table extends WP_List_Table {
 	 * @return string
 	 */
 	public function column_form( $item ) {
-		return esc_html( '' !== $item['form_name'] ? $item['form_name'] : $item['form_id'] );
+		return esc_html( DFV_Store::form_label( $item, $this->form_names ) );
 	}
 
 	/**

@@ -160,6 +160,84 @@ group( 'Settings', static function () {
 	same( 'no form at all', true, false !== strpos( (string) shown_notice(), 'No supported form found' ) );
 } );
 
+group( 'A form without a name', static function () {
+	$GLOBALS['user']['caps'] = array( 'manage_options' );
+	$GLOBALS['posts'][8]     = array( 'Terms &#038; Offers', 'publish' );
+	$GLOBALS['posts'][9]     = array( 'About', 'publish' );
+	$divi = static function ( $id, $page, $number = 0 ) {
+		( new DFV_Source_Divi() )->on_submit( array( 'name' => array( 'label' => 'Name', 'value' => 'Ann' ) ), false, array( 'contact_form_id' => 'et_pb_contact_form_' . $number, 'contact_form_number' => $number, 'contact_form_unique_id' => $id, 'post_id' => $page ) );
+	};
+	$old = static function ( $id, $page, $title, $more = array() ) {
+		return DFV_Store::insert( $more + array( 'source' => 'divi', 'form_id' => $id, 'form_name' => '', 'page_id' => $page, 'page_title' => $title, 'fields' => array( 'name' => 'Bob' ) ) );
+	};
+	$divi( 'uuid-a', 5 );
+	$divi( 'uuid-b', 5, 1 );
+	$divi( 'uuid-c', 8 );
+	same( 'a new lead has the title of the page, the second form a number', array( 'Contact', 'Contact 2', 'Terms & Offers' ), array_column( rows(), 'form_name' ) );
+	$old( 'uuid-d', 9, 'About' );
+	$old( 'uuid-e', 9, 'About' );
+	$old( 'uuid-f', 0, '' );
+	$old( '12', 5, 'Contact', array( 'source' => 'cf7', 'form_name' => 'Contact form 1' ) );
+	$old( '', 9, 'About', array( 'source' => 'legacy' ) ); // From the import.
+	$old( '', 9, 'About', array( 'source' => 'legacy', 'is_spam' => 1 ) );
+	foreach ( array( 5, 8, 9, 9 ) as $page ) {
+		$old( 'uuid-foot', $page, get_the_title( $page ) ); // In the footer of every page.
+	}
+	$saved = array_column( rows(), 'form_name' );
+	$want  = array( 'uuid-a' => 'Contact', 'uuid-b' => 'Contact 2', 'uuid-c' => 'Terms & Offers', 'uuid-d' => 'About', 'uuid-e' => 'About 2', 'uuid-f' => 'uuid-f', 12 => 'Contact form 1', 'page:9' => 'About (imported)', 'uuid-foot' => 'About and 2 more pages' );
+	$is    = DFV_Store::forms();
+	ksort( $want );
+	ksort( $is );
+	same( 'the filter: each form has a name of its own', $want, $is );
+
+	$list = new DFV_List_Table();
+	$list->prepare_items();
+	$names = array();
+	foreach ( rows() as $row ) {
+		$names[] = html_entity_decode( $list->column_form( $row ) );
+	}
+	$want = array( 'Contact', 'Contact 2', 'Terms & Offers', 'About', 'About 2', 'uuid-f', 'Contact form 1', 'About (imported)', 'About (imported)', 'Contact', 'Terms & Offers', 'About', 'About' );
+	same( 'the list', $want, $names );
+	$out = fopen( 'php://memory', 'w+' );
+	DFV_Admin_List::write_csv( $out, rows() );
+	rewind( $out );
+	$cells = array_chunk( read_like_excel( substr( stream_get_contents( $out ), 3 ) ), 21 );
+	same( 'the CSV', array_merge( array( 'form_name' ), $want ), array_column( $cells, 6 ) );
+	$_GET = array( 'form' => 'page:9' );
+	same( 'the filter finds the imported ones of a page, and only these', array( 'legacy', 'legacy' ), array_column( DFV_Store::query( DFV_Admin_List::current_filters() ), 'source' ) );
+	$_GET = array( 'form' => 'uuid-e' );
+	same( 'and a form by its ID', 1, count( DFV_Store::query( DFV_Admin_List::current_filters() ) ) );
+	$_GET = array( 'view' => 5 );
+	same( 'one lead', 1, preg_match( '/<td>About 2 uuid-e</', shown( array( 'DFV_Admin_List', 'render' ) ) ) );
+	$_GET = array();
+	$html = strstr( shown( array( 'DFV_Admin_Analytics', 'render' ) ), '>By form<' );
+	same( 'By form: the names, the most used first, with a link to the list', array( 1, 1, 1 ), array( preg_match( '/form=uuid-foot" title="About and 2 more pages".*?<span class="c">4<.*form=/', $html ), preg_match( '/form=uuid-a" title="Contact"/', $html ), preg_match( '/form=12" title="Contact form 1"/', $html ) ) );
+	same( 'no saved name was changed', $saved, array_column( rows(), 'form_name' ) );
+	$GLOBALS['wpdb']->query( 'DELETE FROM wp_dfv_submissions' );
+	$old( 'uuid-x', 5, 'Contact' );
+	$divi( 'uuid-a', 5 );
+	same( 'a saved name is never given to an older form', array( 'uuid-a' => 'Contact', 'uuid-x' => 'Contact 2' ), DFV_Store::forms() );
+} );
+
+group( 'The list on a phone', static function () {
+	$list = new DFV_List_Table();
+	foreach ( array(
+		'Ann Lee'      => array( 'message' => 'Hello', 'your-name' => 'Ann Lee', 'email' => 'ann@example.com' ),
+		'Tan Wei'      => array( 'company-name' => 'ACME', 'first-name' => 'Tan', 'last-name' => 'Wei' ),
+		'陈美玲'       => array( 'email' => 'a@example.com', '姓名' => '陈美玲' ),
+		'0123456789'   => array( 'name' => ' ', 'empty' => '', 'phone' => '0123456789', '_mail' => 'sent' ),
+		'&lt;b&gt;x'   => array( 'name' => '<b>x' ),
+	) as $want => $fields ) {
+		DFV_Store::insert( array( 'source' => 'divi', 'fields' => $fields ) );
+		$r    = rows();
+		$html = $list->column_submitted( end( $r ) );
+		same( "the date and the name: $want", array( 1, $want ), array( preg_match( '/\d{4}-\d\d-\d\d \d\d:\d\d/', $html ), preg_match( '~<span class="dfv-who">(.*?)</span>~', $html, $m ) ? $m[1] : '' ) );
+	}
+	DFV_Store::insert( array( 'source' => 'divi', 'fields' => array( 'name' => str_repeat( '名', 100 ) ) ) );
+	$r = rows();
+	same( 'a long one is cut', true, false !== strpos( $list->column_submitted( end( $r ) ), str_repeat( '名', 57 ) . '...<' ) );
+} );
+
 /** The notice without any form. */
 function shown_notice() {
 	$GLOBALS['user']['caps'] = array( 'activate_plugins' );

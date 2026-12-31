@@ -182,6 +182,7 @@ class DFV_Store {
 	 *     Optional filters and paging.
 	 *     @type string $source       Adapter key.
 	 *     @type string $form_id      Form id.
+	 *     @type string $form         Form as in forms(): its id, or "page:" and the page of imported leads.
 	 *     @type int    $page_id      Page id.
 	 *     @type int    $is_spam      0 lead, 1 spam, 2 form test.
 	 *     @type string $status       new|read|archived.
@@ -491,16 +492,165 @@ class DFV_Store {
 	/**
 	 * Name of each form, for the filter above the list.
 	 *
-	 * @return array Form id => name, or the id when the form has no name.
+	 * @return array Form (see form_key()) => name, or the id when nothing better is known.
 	 */
 	public static function forms() {
+		return array_column( self::form_names(), 'label', 'key' );
+	}
+
+	/**
+	 * What tells one form from another: its id. An imported lead has none, only its page.
+	 *
+	 * @param array $row Submission.
+	 * @return string Empty when both are missing.
+	 */
+	protected static function form_key( array $row ) {
+		return '' !== (string) $row['form_id'] ? (string) $row['form_id'] : ( (int) $row['page_id'] ? 'page:' . (int) $row['page_id'] : '' );
+	}
+
+	/**
+	 * Name of a Divi form, which has no name of its own: the title of its page.
+	 *
+	 * @param string $title  Title as WordPress gives it, with HTML codes.
+	 * @param int    $number Which form on the page, 1 = the first one.
+	 * @return string
+	 */
+	public static function name_from_page( $title, $number = 1 ) {
+		$title = trim( html_entity_decode( (string) $title, ENT_QUOTES, 'UTF-8' ) );
+		return '' !== $title && $number > 1 ? $title . ' ' . $number : $title;
+	}
+
+	/**
+	 * Name of each form. One without a saved name gets the title of its page, only here: the saved leads stay as they are.
+	 *
+	 * @return array Form => key, label, and `row`: true when the name is made from the page of each lead, because the
+	 *               same form is on many pages, for example in the footer.
+	 */
+	public static function form_names() {
 		global $wpdb;
 		$table = DFV_Install::table_name();
+		$forms = array();
+		foreach ( (array) $wpdb->get_results( "SELECT source, form_id, form_name, page_id, page_title, MIN(id) AS first, MAX(id) AS last, COUNT(*) AS c FROM {$table} GROUP BY source, form_id, form_name, page_id, page_title ORDER BY last ASC", ARRAY_A ) as $row ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+			$key = self::form_key( $row );
+			if ( '' === $key ) {
+				continue;
+			}
+			$forms += array(
+				$key => array(
+					'first' => (int) $row['first'],
+					'name'  => '',
+					'saved' => false,
+					'old'   => false,
+					'pages' => array(),
+				),
+			);
+			$form          = &$forms[ $key ];
+			$form['first'] = min( $form['first'], (int) $row['first'] );
+			$title         = self::name_from_page( $row['page_title'] );
+			$page          = (int) $row['page_id'];
+			if ( self::has_own_name( $row ) ) {
+				$form['name'] = $row['form_name'];
+			}
+			$form['saved']           = $form['saved'] || '' !== $row['form_name'];
+			$form['old']             = 'legacy' === $row['source'] && '' === $row['form_id'];
+			$form['pages'][ $page ]  = array(
+				'title' => '' !== $row['form_name'] ? $row['form_name'] : $title, // The newest one wins.
+				'count' => (int) $row['c'] + ( isset( $form['pages'][ $page ] ) ? $form['pages'][ $page ]['count'] : 0 ),
+			);
+			unset( $form );
+		}
+		// The ones with a saved name keep it, the others get the numbers that are free.
+		uasort(
+			$forms,
+			static function ( $a, $b ) {
+				return $a['saved'] === $b['saved'] ? $a['first'] - $b['first'] : ( $a['saved'] ? -1 : 1 );
+			}
+		);
 		$out   = array();
-		foreach ( (array) $wpdb->get_results( "SELECT form_id, MAX(form_name) AS form_name FROM {$table} WHERE form_id <> '' GROUP BY form_id ORDER BY form_id ASC", ARRAY_A ) as $row ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
-			$out[ (string) $row['form_id'] ] = '' !== (string) $row['form_name'] ? $row['form_name'] : $row['form_id'];
+		$taken = array();
+		foreach ( $forms as $key => $form ) {
+			$label = $form['name'];
+			$many  = count( $form['pages'] ) - 1;
+			if ( '' === $label ) {
+				$most  = max( array_column( $form['pages'], 'count' ) );
+				$title = '';
+				foreach ( $form['pages'] as $page ) {
+					$title = '' === $title && $page['count'] === $most ? $page['title'] : $title;
+				}
+				if ( '' === $title ) {
+					$label = (string) $key;
+				} elseif ( $many ) {
+					/* translators: 1: title of a page, 2: number of other pages. */
+					$title = sprintf( _n( '%1$s and %2$d more page', '%1$s and %2$d more pages', $many, 'form-vault' ), $title, $many );
+				} elseif ( $form['old'] ) {
+					/* translators: %s: title of a page. */
+					$title = sprintf( __( '%s (imported)', 'form-vault' ), $title );
+				}
+				for ( $n = 1; '' === $label || ( '' !== $title && isset( $taken[ $label ] ) ); $n++ ) {
+					$label = self::name_from_page( $title, $n );
+				}
+			}
+			$taken[ $label ] = true;
+			$out[ $key ]     = array(
+				'key'   => $key,
+				'label' => $label,
+				'row'   => '' === $form['name'] && $many > 0,
+			);
 		}
 		return $out;
+	}
+
+	/**
+	 * Has this lead a saved name that is not just the title of its page?
+	 *
+	 * @param array $row Submission.
+	 * @return bool
+	 */
+	protected static function has_own_name( array $row ) {
+		$title = self::name_from_page( $row['page_title'] );
+		return '' !== (string) $row['form_name'] && ( '' === $title || ! preg_match( '/^' . preg_quote( $title, '/' ) . '( \d+)?$/', $row['form_name'] ) );
+	}
+
+	/**
+	 * Name of the form of one lead, to show it.
+	 *
+	 * @param array $row   Submission.
+	 * @param array $names From form_names().
+	 * @return string
+	 */
+	public static function form_label( array $row, array $names ) {
+		if ( self::has_own_name( $row ) ) {
+			return $row['form_name'];
+		}
+		$key  = self::form_key( $row );
+		$name = '' !== (string) $row['form_name'] ? $row['form_name'] : self::name_from_page( $row['page_title'] );
+		if ( isset( $names[ $key ] ) && ( ! $names[ $key ]['row'] || '' === $name ) ) {
+			return $names[ $key ]['label'];
+		}
+		return '' !== $name ? $name : (string) $row['form_id'];
+	}
+
+	/**
+	 * How many submissions each form has, the most used first.
+	 *
+	 * @param array $args  Filters (see query()).
+	 * @param int   $limit Forms at most.
+	 * @return array Form (see form_key()) => count.
+	 */
+	public static function form_counts( array $args, $limit ) {
+		global $wpdb;
+		$table = DFV_Install::table_name();
+		list( $where_sql, $where_args ) = self::build_where( $args );
+		$sql = "SELECT form_id, CASE WHEN form_id = '' THEN page_id ELSE 0 END AS page_id, COUNT(*) AS c FROM {$table} {$where_sql} GROUP BY 1, 2 ORDER BY c DESC";
+		if ( $where_args ) {
+			$sql = $wpdb->prepare( $sql, $where_args ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+		}
+		$out = array();
+		foreach ( (array) $wpdb->get_results( $sql, ARRAY_A ) as $row ) { // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+			$out[ self::form_key( $row ) ] = (int) $row['c'];
+		}
+		unset( $out[''] );
+		return array_slice( $out, 0, $limit, true );
 	}
 
 	/**
@@ -660,6 +810,12 @@ class DFV_Store {
 				$clauses[] = "{$key} = {$fmt}";
 				$values[]  = ( '%d' === $fmt ) ? (int) $args[ $key ] : (string) $args[ $key ];
 			}
+		}
+
+		if ( isset( $args['form'] ) && '' !== $args['form'] ) {
+			$page      = preg_match( '/^page:(\d+)$/', $args['form'], $m );
+			$clauses[] = $page ? "form_id = '' AND page_id = %d" : 'form_id = %s';
+			$values[]  = $page ? (int) $m[1] : (string) $args['form'];
 		}
 
 		// date_from / date_to are SITE-LOCAL calendar days (what the admin typed
