@@ -152,7 +152,7 @@
 .fv-trend span.fv-zero { background: var(--gn-track); }
 .fv-trend span i { position: absolute; left: 0; right: 0; top: -130px; bottom: 0; }
 .fv-trend span::after { content: attr(data-tip); position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, -6px); padding: 7px 10px; border-radius: 8px; background: var(--gn-accent); color: #fff; font-size: 14px; line-height: 1; white-space: nowrap; pointer-events: none; opacity: 0; z-index: 5; }
-.fv-trend span:hover::after { opacity: 1; }
+.fv-trend span:hover::after, .fv-trend span:focus::after { opacity: 1; }
 .fv-trend span:nth-child(-n+6)::after { left: 0; transform: translate(0, -6px); }
 .fv-trend span:nth-last-child(-n+6)::after { left: auto; right: 0; transform: translate(0, -6px); }
 .fv-axis { display: flex; justify-content: space-between; color: var(--gn-text-2); font-size: 14px; }

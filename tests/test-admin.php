@@ -247,15 +247,26 @@ group( 'Done, and Undo', static function () {
 	$html = listed( array( 'mail' => 'unsent' ) );
 	same( 'the message with Undo, once', array( 1, 0 ), array( preg_match( '~role="status"><span>Done</span>.*name="time" value="(\d+)"~', $html, $m ), substr_count( listed(), 'role="status"' ) ) );
 	same( 'it left the list, and says why in the big one', array( array( 'Eve', 'Ben' ), 1 ), array( array_values( array_intersect( array( 'Eve', 'Ben', 'Ann' ), who_is_listed( $html ) ) ), substr_count( listed(), 'Not sent, done' ) ) );
-	press_button( array( 'do' => 'done', 'back' => 'mail=unsent&s=ben', 'count' => 1 ) );
+	$seen = static function ( $more = array() ) {
+		return preg_match( '~name="seen" value="([\d-]+)"~', listed( $more + array( 'mail' => 'unsent' ) ), $m ) ? $m[1] : '';
+	};
+	press_button( array( 'do' => 'done', 'back' => 'mail=unsent&s=ben', 'seen' => $seen( array( 's' => 'ben' ) ) ) );
 	same( 'a list: only what the search shows', array( 'done', 'done', 'no', 'sent' ), array_map( array( 'DFV_Marks', 'state' ), rows() ) );
-	same( 'nothing when the list changed', array( '&mail=unsent', 'no' ), array( press_button( array( 'do' => 'done', 'back' => 'mail=unsent', 'count' => 2 ) ), DFV_Marks::state( rows()[2] ) ) );
+	$old = $seen();
+	lead( array( 'name' => 'Zoe' ), array( 'mail' => 'failed', 'source' => 'cf7' ) );
+	press_button( array( 'do' => 'done', 'id' => 3 ) );
+	same( 'nothing when one came and one left: the number is the same, the people are not', array( '&mail=unsent', 'no', 1 ), array( press_button( array( 'do' => 'done', 'back' => 'mail=unsent', 'seen' => $old ) ), DFV_Marks::state( rows()[4] ), substr_count( listed(), 'The list changed in the meantime' ) ) );
+	same( 'nothing without what the person saw', array( '&mail=unsent', 'no' ), array( press_button( array( 'do' => 'done', 'back' => 'mail=unsent' ) ), DFV_Marks::state( rows()[4] ) ) );
+	press_button( array( 'do' => 'open', 'id' => 3 ) );
+	DFV_Store::delete( 5 );
+	press_button( array( 'do' => 'undo', 'time' => substr( $m[1], 0, 3 ) ) );
+	same( 'a part of a time takes nothing back', array( 'done', 'done', 'no', 'sent' ), array_map( array( 'DFV_Marks', 'state' ), rows() ) );
 	press_button( array( 'do' => 'undo', 'time' => $m[1] ) );
 	same( 'Undo takes back only that click', array( 'no', 'done', 'no', 'sent' ), array_map( array( 'DFV_Marks', 'state' ), rows() ) );
 	same( 'one that was sent cannot be done', array( 'sent', null ), array( press_button( array( 'do' => 'done', 'id' => 4 ) ) ? DFV_Marks::state( rows()[3] ) : '', isset( rows()[3]['fields']['_done'] ) ? 1 : null ) );
 	press_button( array( 'do' => 'open', 'id' => 2 ) );
 	same( 'open again', 'no', DFV_Marks::state( rows()[1] ) );
-	same( 'the last ones: back to all', '', press_button( array( 'do' => 'done', 'back' => 'mail=unsent', 'count' => 3 ) ) );
+	same( 'the last ones: back to all', '', press_button( array( 'do' => 'done', 'back' => 'mail=unsent', 'seen' => $seen() ) ) );
 	same( 'nothing is deleted', 4, count( rows() ) );
 } );
 
@@ -265,6 +276,7 @@ group( 'Choose several', static function () {
 	}
 	$html = listed( array( 'pick' => 1 ) );
 	same( 'boxes, only then', array( 3, 0 ), array( substr_count( $html, 'name="ids[]"' ), substr_count( listed(), 'name="ids[]"' ) ) );
+	same( 'the Enter key in a box does nothing: the first button of the form is off', 1, preg_match( '~<form[^>]*id="fv-several"[^>]*>(?:<input[^>]*>)*<button disabled hidden></button>~', $html ) );
 	press_button( array( 'do' => 'spam', 'ids' => array( 1, 2 ), 'back' => 's=a' ) );
 	same( 'spam', array( 1, 1, 0 ), array_map( 'intval', array_column( rows(), 'is_spam' ) ) );
 	press_button( array( 'do' => 'read', 'ids' => array( 3 ) ) );

@@ -211,9 +211,10 @@ except `form_vault_import_step()` and the three `form_vault_mark_...()`.
   these times were read, and every failed one is marked. A lead of this time
   without a mark is then "No failure found". Call it after the marks.
 
-The action `form_vault_import_complete` runs when the import is complete and has
-brought new leads. Then the checked periods are forgotten, because the new old
-leads were never compared: check again from the beginning.
+The action `form_vault_import_complete` runs each time the import comes to its
+end, also when nothing was new. When it brought new leads, the checked periods
+are forgotten, because these leads were never compared: check again from the
+beginning. So after this action, look at `unsent` and the periods again.
 
 ## What is known about the email
 

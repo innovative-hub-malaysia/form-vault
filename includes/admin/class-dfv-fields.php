@@ -105,6 +105,7 @@ class DFV_Fields {
 		if ( isset( $notes[ $key ] ) ) {
 			return $notes[ $key ];
 		}
+		$key = (string) preg_replace( '/(?<![a-z])e[-_ ]mail/i', 'email', (string) $key );
 		$text = trim( str_replace( array( '-', '_' ), ' ', (string) preg_replace( '/^_*(your[-_ ])?/', '', (string) $key ) ) );
 		$text = '' === $text ? (string) $key : $text;
 		return mb_strtoupper( mb_substr( $text, 0, 1, 'UTF-8' ), 'UTF-8' ) . mb_substr( $text, 1, null, 'UTF-8' );

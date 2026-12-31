@@ -82,6 +82,57 @@ group( 'Numbers that look alike', static function () {
 	same( 'too old: the first goes, and its copy does not stay behind where nobody sees it', array( 1, null ), array( DFV_Store::delete_older( '2011-01-01 00:00:00', 100 ), DFV_Store::get( 6 ) ) );
 } );
 
+group( 'A copy of a copy', static function () {
+	$t   = strtotime( '2024-08-04 03:00:00 UTC' );
+	$ann = array( 'name' => 'Ann', 'message' => 'Hello' );
+	legacy( $t, $ann );     // 1
+	legacy( $t + 2, $ann ); // 2
+	DFV_Marks::fold();
+	form_vault_mark_unsent( array( $t ) );
+	DFV_Marks::done( array( 'id' => 1 ) );
+	legacy( $t - 1, $ann ); // 3: comes with a later import, and is the first one now.
+	DFV_Marks::imported( gmdate( 'Y-m-d H:i:s', $t - 1 ) );
+	DFV_Marks::fold();
+	same( 'all belong to the first one, with what is known', array( array( 1 => 3, 2 => 3 ), array( 3 => 'done' ) ), array( copies_of(), states() ) );
+	DFV_Store::delete( 3 );
+	same( 'deleted: nothing stays behind where nobody sees it', 0, DFV_Store::count( array( 'copies' => true ) ) );
+	legacy( $t, $ann, array( 'is_spam' => 1 ) ); // 4
+	legacy( $t, $ann );                          // 5
+	legacy( $t, $ann );                          // 6
+	delete_option( 'dfv_folded' );
+	DFV_Marks::fold();
+	press_button( array( 'do' => 'genuine', 'id' => 4 ) );
+	delete_option( 'dfv_folded' );
+	DFV_Marks::fold();
+	same( 'the same after "not spam"', array( 5 => 4, 6 => 4 ), copies_of() );
+} );
+
+group( 'Notes that a visitor writes inside a field', static function () {
+	$divi = new DFV_Source_Divi();
+	foreach ( array( '_double' => '1', '_done' => 'please', '_mail' => 'sent' ) as $name => $value ) {
+		$divi->on_submit( array( 'name' => array( 'label' => 'Name', 'value' => 'Bob' ), 'message' => array( 'label' => 'Message', 'value' => array( $name => $value, 'b' => array( '_double' => 1 ) ) ) ), false, array() );
+	}
+	same( 'the text stays, its name goes', array( array( '1', '' ), array( 'please', '' ), array( 'sent', '' ) ), array_map( static function ( $r ) { return $r['fields']['message']; }, rows() ) );
+	same( 'nobody is hidden, nothing counts as sent', array( 3, 3, 0 ), array( DFV_Store::count(), DFV_Store::count( array( 'mail' => 'ask' ) ), DFV_Store::count( array( 'mail' => 'sent' ) ) ) );
+	form_vault_mark_unsent( array(), 2 );
+	same( 'a failed email is seen', array( 1, 1 ), array( form_vault_status()['unsent']['open'], DFV_Store::count( array( 'mail' => 'open' ) ) ) );
+} );
+
+group( 'A text that was cut off', static function () {
+	$t   = strtotime( '2024-08-04 03:00:00 UTC' );
+	$cut = '{"name":"Ann","message":"Please call, it is urg';
+	legacy( $t, array( 'name' => 'x' ) );
+	legacy( $t, array( 'name' => 'y', 'message' => '{"_double":1}' ) );
+	$GLOBALS['wpdb']->query( "UPDATE wp_dfv_submissions SET fields = '$cut' WHERE id = 1" );
+	DFV_Marks::fold();
+	same( 'nothing is written over it', array( 1, $cut ), array( form_vault_mark_unsent( array( $t ) ), $GLOBALS['wpdb']->get_var( 'SELECT fields FROM wp_dfv_submissions WHERE id = 1' ) ) );
+	legacy( strtotime( '2001-01-01 UTC' ), array( 'name' => 'old' ) );
+	legacy( strtotime( '2001-01-01 UTC' ), array( 'name' => 'old' ) );
+	delete_option( 'dfv_folded' );
+	DFV_Marks::fold();
+	same( 'the clean-up says what a person sees, and leaves the others', array( 1, 2 ), array( DFV_Store::delete_older( '2002-01-01 00:00:00', 100 ), DFV_Store::count( array( 'copies' => true ) ) ) );
+} );
+
 group( 'Many second copies', static function () {
 	$t = strtotime( '2020-01-01 UTC' );
 	for ( $i = 0; $i < 1100; $i++ ) {

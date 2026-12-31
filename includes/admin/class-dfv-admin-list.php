@@ -171,6 +171,7 @@ class DFV_Admin_List {
 		$paged  = isset( $_GET['paged'] ) ? min( $pages, max( 1, absint( $_GET['paged'] ) ) ) : 1; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only.
 		$pick   = ! empty( $_GET['pick'] ) && $total; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only.
 		$unsent = isset( $args['mail'] ) && 'open' === $args['mail'];
+		$seen   = $unsent ? DFV_Store::stamp( $args ) : ''; // Before the list is read: one that comes in between is not seen yet.
 		$rows   = DFV_Store::query( $args + array( 'number' => self::PER_PAGE, 'offset' => ( $paged - 1 ) * self::PER_PAGE ) );
 
 		DFV_UI::open( __( 'Form Vault', 'form-vault' ), __( 'Every enquiry of this website is saved here', 'form-vault' ) );
@@ -197,7 +198,7 @@ class DFV_Admin_List {
 		echo '</div>';
 
 		if ( $unsent && $total ) {
-			DFV_UI::form( 'done', array( 'back' => http_build_query( $chosen ), 'count' => $total ) );
+			DFV_UI::form( 'done', array( 'back' => http_build_query( $chosen ), 'seen' => $seen ) );
 			self::question(
 				'fv-done',
 				/* translators: %s: number of people. */
@@ -210,6 +211,7 @@ class DFV_Admin_List {
 
 		if ( $pick ) {
 			DFV_UI::form( '', array( 'back' => http_build_query( $chosen ) ), 'fv-several' );
+			echo '<button disabled hidden></button>'; // The Enter key presses the first button of a form. In a tick box it must not mark anything as spam.
 			self::several();
 		}
 		echo '<div class="fv-card fv-list">';
@@ -255,7 +257,7 @@ class DFV_Admin_List {
 		} elseif ( ! $all ) {
 			echo '<h2>' . esc_html__( 'No enquiry yet', 'form-vault' ) . '</h2><p>' . esc_html__( 'Every form of Divi or Contact Form 7 that a visitor sends is saved here by itself.', 'form-vault' ) . '</p>';
 		} elseif ( $ask ) {
-			echo '<h2>' . esc_html__( 'Nothing to do now', 'form-vault' ) . '</h2><p>' . esc_html__( 'No enquiry is waiting for you.', 'form-vault' ) . '</p>';
+			echo '<h2>' . esc_html__( 'Nothing to do now', 'form-vault' ) . '</h2><p>' . esc_html__( 'As far as Form Vault knows, no enquiry is waiting for you.', 'form-vault' ) . '</p>';
 		} else {
 			$lead = array( 'is_spam' => DFV_Store::LEAD );
 			$text = __( 'No failed emails found.', 'form-vault' );
@@ -680,7 +682,7 @@ class DFV_Admin_List {
 			/* translators: %s: number of enquiries. */
 			DFV_UI::say( $ids ? sprintf( _n( '%s enquiry deleted', '%s enquiries deleted', $gone, 'form-vault' ), number_format_i18n( $gone ) ) : __( 'Nothing was ticked', 'form-vault' ) );
 		} elseif ( 'done' === $do ) {
-			$url = self::mark_done( $id, $back, isset( $sent['count'] ) ? absint( $sent['count'] ) : 0 );
+			$url = self::mark_done( $id, $back, isset( $sent['seen'] ) && is_string( $sent['seen'] ) ? $sent['seen'] : '' );
 		} elseif ( 'open' === $do && $id ) {
 			DFV_Marks::undo( array( 'id' => $id ) );
 			$url = self::url( $back, array( 'view' => $id ) );
@@ -697,14 +699,14 @@ class DFV_Admin_List {
 	/**
 	 * Mark one enquiry, or all of a list, as done.
 	 *
-	 * @param int   $id    Number, 0 = the list.
-	 * @param array $back  Filter of the list.
-	 * @param int   $count How many the person saw. When there are others now, nothing is marked: nobody saw these.
+	 * @param int    $id   Number, 0 = the list.
+	 * @param array  $back Filter of the list.
+	 * @param string $seen Stamp of the list that the person saw. When there are others now, nothing is marked: nobody saw these.
 	 * @return string Where to go.
 	 */
-	protected static function mark_done( $id, array $back, $count ) {
+	protected static function mark_done( $id, array $back, $seen ) {
 		$args = $id ? array( 'id' => $id ) : self::current_filters( array( 'mail' => 'unsent' ) + $back );
-		if ( ! $id && DFV_Store::count( $args ) !== $count ) {
+		if ( ! $id && DFV_Store::stamp( $args ) !== $seen ) {
 			DFV_UI::say( __( 'The list changed in the meantime. Please look at it again.', 'form-vault' ) );
 			return self::url( array( 'mail' => 'unsent' ) + $back );
 		}

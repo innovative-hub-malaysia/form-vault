@@ -72,6 +72,15 @@
 		}
 	} );
 
+	// With the arrow keys every step is a "change". Then the button "Search" sends the filter, not the first step.
+	var keys = false;
+	box.addEventListener( 'keydown', function () {
+		keys = true;
+	} );
+	box.addEventListener( 'pointerdown', function () {
+		keys = false;
+	} );
+
 	box.addEventListener( 'change', function ( e ) {
 		var el = e.target;
 		if ( 'all' in el.dataset ) {
@@ -90,15 +99,19 @@
 				one.disabled = ! on;
 			} );
 			if ( on ) {
-				dates.querySelector( 'input' ).focus();
+				if ( ! keys ) {
+					dates.querySelector( 'input' ).focus();
+				}
 				return; // First the dates, then "Search".
 			}
 		}
-		el.form.submit();
+		if ( ! keys ) {
+			el.form.submit();
+		}
 	} );
 
 	var said = box.querySelector( '.fv-toast' );
 	if ( said ) {
-		leave( said, 10000 );
+		leave( said, said.querySelector( '.fv-undo' ) ? 30000 : 10000 );
 	}
 }() );

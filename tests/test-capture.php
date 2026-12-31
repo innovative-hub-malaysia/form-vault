@@ -45,6 +45,7 @@ group( 'Labels of a Divi form', static function () {
 		'e' => array( 'label' => '？', 'value' => '3' ),
 	), false, array() );
 	same( 'a Chinese label stays, an English one is as before', array( '姓名' => '张三', '电话-phone-no' => '1', '姓名_c' => 'again', 'your-e-mail-tel-no' => '2', 'e' => '3' ), rows()[0]['fields'] );
+	same( 'e-mail is one word', array( 'Email', 'Email tel no', 'Email address', 'Home mail' ), array_map( array( 'DFV_Fields', 'label' ), array( 'e-mail', 'your-e-mail-tel-no', 'your-e_mail-address', 'home-mail' ) ) );
 	same( 'the list knows the name', '张三', DFV_Fields::who( DFV_Fields::read( rows()[0]['fields'] ) ) );
 } );
 

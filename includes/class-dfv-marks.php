@@ -111,20 +111,37 @@ class DFV_Marks {
 	}
 
 	/**
-	 * Make a row the second copy of another one. What was known about its email belongs to the first one from now on.
+	 * Make a row the second copy of another one. What was known about its email belongs to the first one from now on, and
+	 * so do its own copies: a copy of a copy would stay behind when somebody deletes the enquiry.
 	 *
 	 * @param int   $first Number of the first copy.
 	 * @param array $row   The second copy.
 	 */
 	protected static function make_copy( $first, array $row ) {
-		$fields = array_diff_key( $row['fields'], array_flip( self::NAMES ) );
-		DFV_Store::update_fields( $row['id'], array( 'fields' => array( '_double' => $first ) + $fields ) );
-		if ( isset( $row['fields']['_mail'] ) ) {
-			$one = DFV_Store::get( $first );
-			if ( $one ) {
-				self::set_mail( $one, $row['fields']['_mail'] );
-			}
+		$copies = array_filter( array_map( array( 'DFV_Store', 'get' ), DFV_Store::copies( $row['id'] ) ) );
+		foreach ( array_merge( $copies, array( $row ) ) as $one ) {
+			// The mark comes first in the JSON, DFV_Store::DOUBLE looks only there.
+			self::save( $one, array( '_double' => $first ) + array_diff_key( $one['fields'], array_flip( self::NAMES ) ) );
 		}
+		$one = isset( $row['fields']['_mail'] ) ? DFV_Store::get( $first ) : null;
+		if ( ! $one ) {
+			return;
+		}
+		if ( isset( $row['fields']['_done'] ) && ! isset( $one['fields']['_mail'] ) ) {
+			$one['fields']['_done'] = $row['fields']['_done']; // Somebody takes care of this person already.
+		}
+		self::set_mail( $one, $row['fields']['_mail'] );
+	}
+
+	/**
+	 * Save the fields of an enquiry with other marks. Never over a text that could not be read: it would be gone.
+	 *
+	 * @param array $row    Submission.
+	 * @param array $fields All its fields.
+	 * @return bool
+	 */
+	protected static function save( array $row, array $fields ) {
+		return empty( $row['broken'] ) && DFV_Store::update_fields( $row['id'], array( 'fields' => $fields ) );
 	}
 
 	/**
@@ -172,7 +189,7 @@ class DFV_Marks {
 		if ( '' !== $now && ( 'cf7' === $row['source'] || 'failed' === $now ) ) {
 			return false;
 		}
-		return DFV_Store::update_fields( $row['id'], array( 'fields' => array( '_mail' => $mail ) + $row['fields'] ) );
+		return self::save( $row, array( '_mail' => $mail ) + $row['fields'] );
 	}
 
 	/**
@@ -258,7 +275,7 @@ class DFV_Marks {
 		}
 		$count = 0;
 		foreach ( DFV_Store::query( array( 'mail' => 'open', 'is_spam' => DFV_Store::LEAD ) + $args ) as $row ) {
-			$count += DFV_Store::update_fields( $row['id'], array( 'fields' => $row['fields'] + array( '_done' => $time ) ) ) ? 1 : 0;
+			$count += self::save( $row, $row['fields'] + array( '_done' => $time ) ) ? 1 : 0;
 		}
 		return array( $count, $time );
 	}
@@ -273,7 +290,7 @@ class DFV_Marks {
 		$count = 0;
 		foreach ( DFV_Store::query( $args ) as $row ) {
 			if ( isset( $row['fields']['_done'] ) ) {
-				$count += DFV_Store::update_fields( $row['id'], array( 'fields' => array_diff_key( $row['fields'], array( '_done' => 1 ) ) ) ) ? 1 : 0;
+				$count += self::save( $row, array_diff_key( $row['fields'], array( '_done' => 1 ) ) ) ? 1 : 0;
 			}
 		}
 		return $count;

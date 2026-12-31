@@ -161,7 +161,7 @@ class DFV_Admin_Analytics {
 			$count = isset( $daily[ $day ] ) ? $daily[ $day ] : 0;
 			/* translators: 1: date, 2: number of enquiries. */
 			$tip = sprintf( _n( '%1$s: %2$d enquiry', '%1$s: %2$d enquiries', $count, 'form-vault' ), self::local_day( $i, 'j M' ), $count );
-			echo '<span style="height:' . max( 3, (int) round( $count / $max * 95 ) ) . 'px"' . ( $count ? '' : ' class="fv-zero"' ) . ' data-tip="' . esc_attr( $tip ) . '"><i></i></span>';
+			echo '<span style="height:' . max( 3, (int) round( $count / $max * 95 ) ) . 'px"' . ( $count ? ' tabindex="0"' : ' class="fv-zero"' ) . ' role="img" aria-label="' . esc_attr( $tip ) . '" data-tip="' . esc_attr( $tip ) . '"><i></i></span>';
 		}
 		echo '</div><div class="fv-axis"><span>' . esc_html( self::local_day( 29, 'j M' ) ) . '</span><span>' . esc_html__( 'Today', 'form-vault' ) . '</span></div></div>';
 	}

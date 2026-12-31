@@ -128,6 +128,9 @@ class DFV_Capture {
 	 * at most 100 fields, each value truncated to 10000 chars. Both bounds sit
 	 * far above any real contact form and are filterable for an edge case.
 	 *
+	 * The answers of one field are saved without names of their own. Divi takes them from the browser, so a visitor could
+	 * write "_double" there, and the list would take it for a note of this plugin.
+	 *
 	 * @param mixed $fields Raw fields from the adapter.
 	 * @param bool  $own    Are they from this plugin, not from a visitor? See field_key().
 	 * @return array
@@ -151,7 +154,7 @@ class DFV_Capture {
 					static function ( $v ) use ( $max_length ) {
 						return is_scalar( $v ) ? mb_substr( sanitize_textarea_field( (string) $v ), 0, $max_length, 'UTF-8' ) : '';
 					},
-					array_slice( $value, 0, 100 )
+					array_values( array_slice( $value, 0, 100 ) )
 				);
 			} else {
 				$clean[ $key ] = mb_substr( sanitize_textarea_field( (string) $value ), 0, $max_length, 'UTF-8' );

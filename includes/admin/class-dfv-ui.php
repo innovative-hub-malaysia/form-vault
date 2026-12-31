@@ -37,6 +37,7 @@ class DFV_UI {
 
 	/**
 	 * Start of a page. WordPress and other plugins put their notices behind the line, so they stay above everything.
+	 * The message of the last click comes first: with the keyboard, "Undo" is near.
 	 *
 	 * @param string $title Title.
 	 * @param string $note  Small text next to it.
@@ -45,16 +46,6 @@ class DFV_UI {
 	 */
 	public static function open( $title, $note = '', $back = '', $label = '' ) {
 		echo '<div class="wrap"><hr class="wp-header-end"><div class="fv">';
-		if ( '' !== $back ) {
-			echo '<a class="fv-back" href="' . esc_url( $back ) . '"><span aria-hidden="true">&#8249;</span> ' . esc_html( $label ) . '</a>';
-		}
-		echo '<div class="fv-head"><h1>' . esc_html( $title ) . '</h1>' . ( '' !== $note ? '<span class="fv-note">' . esc_html( $note ) . '</span>' : '' ) . '</div>';
-	}
-
-	/**
-	 * End of a page, with the message of the last click.
-	 */
-	public static function close() {
 		$said = get_transient( self::SAID . get_current_user_id() );
 		if ( is_array( $said ) && isset( $said['text'], $said['undo'] ) ) {
 			delete_transient( self::SAID . get_current_user_id() );
@@ -65,6 +56,16 @@ class DFV_UI {
 			}
 			echo '</div>';
 		}
+		if ( '' !== $back ) {
+			echo '<a class="fv-back" href="' . esc_url( $back ) . '"><span aria-hidden="true">&#8249;</span> ' . esc_html( $label ) . '</a>';
+		}
+		echo '<div class="fv-head"><h1>' . esc_html( $title ) . '</h1>' . ( '' !== $note ? '<span class="fv-note">' . esc_html( $note ) . '</span>' : '' ) . '</div>';
+	}
+
+	/**
+	 * End of a page.
+	 */
+	public static function close() {
 		echo '</div></div>';
 	}
 
