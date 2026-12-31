@@ -226,7 +226,7 @@ group( 'Old leads appear later', static function () {
 	days_later( 31 );
 	do_action( 'dfv_cleanup' );
 	same( 'after the wait it goes', 0, count( left() ) );
-	foreach ( array( 31 => array( 1, 30 ), 29 => array( 0, -1 ) ) as $days => $want ) {
+	foreach ( array( 31 => array( 1, 30 ), -31 => array( 1, 30 ), 29 => array( 0, -1 ) ) as $days => $want ) {
 		old_lead( '62 months' );
 		update_option( 'dfv_delete_plan', array( 'ran' => time() - $days * DAY_IN_SECONDS, 'rest' => 1 ) + get_option( 'dfv_delete_plan' ) );
 		do_action( 'dfv_cleanup' );
