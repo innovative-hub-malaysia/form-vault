@@ -34,7 +34,9 @@ $env = array(
 $sh = static function ( $command ) use ( $env, $box ) {
 	$p = proc_open( "$command 2>&1", array( 1 => array( 'pipe', 'w' ) ), $pipes, $box, $env );
 	$t = stream_get_contents( $pipes[1] );
-	return array( proc_close( $p ), $t );
+	$code = proc_close( $p );
+	clearstatcache(); // The command may have deleted a file that PHP still remembers.
+	return array( $code, $t );
 };
 
 /** A new computer with the source code, and two repositories on GitHub without a Release. */
