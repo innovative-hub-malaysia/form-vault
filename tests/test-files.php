@@ -29,7 +29,7 @@ function file_url( $name ) {
 }
 
 /** An enquiry that came from the old plugin. */
-function old_lead( $fields, $gmt = '2024-03-01 01:30:00', $more = array() ) {
+function lead_with_file( $fields, $gmt = '2024-03-01 01:30:00', $more = array() ) {
 	static $n = 0;
 	return DFV_Store::insert( $more + array( 'source' => 'legacy', 'form_id' => '12', 'status' => 'read', 'submitted_at' => $gmt, 'fields' => $fields + array( '_legacy_ref' => 'cf7db:advanced-cf7-db:' . ++$n ) ) );
 }
@@ -61,9 +61,9 @@ group( 'Files: what is an address of a file', static function () {
 
 	old_files( 'cv.pdf' );
 	$cv = array( 'your-name' => 'Ann', 'cv' => file_url( 'cv.pdf' ) );
-	same( 'in an enquiry of that old plugin', array( 1 => 'cv.pdf' ), DFV_Files::of( DFV_Store::get( old_lead( $cv ) ) ) );
+	same( 'in an enquiry of that old plugin', array( 1 => 'cv.pdf' ), DFV_Files::of( DFV_Store::get( lead_with_file( $cv ) ) ) );
 	same( 'marks of Form Vault do not move its place', array( 1 => 'cv.pdf' ), DFV_Files::of( array( 'source' => 'legacy', 'fields' => array( '_double' => 7, '_legacy_ref' => 'cf7db:advanced-cf7-db:1', '_mail' => 'sent' ) + $cv ) ) );
-	same( 'not in an enquiry of the other old plugin', array(), DFV_Files::of( DFV_Store::get( old_lead( array( '_legacy_ref' => 'cpt:divi_cf_db:5' ) + $cv ) ) ) );
+	same( 'not in an enquiry of the other old plugin', array(), DFV_Files::of( DFV_Store::get( lead_with_file( array( '_legacy_ref' => 'cpt:divi_cf_db:5' ) + $cv ) ) ) );
 	same( 'not in a new enquiry, where a visitor types what he wants', array(), DFV_Files::of( DFV_Store::get( lead( $cv + array( 'legacy_ref' => 'cf7db:advanced-cf7-db:1', '_legacy_ref' => 'cf7db:advanced-cf7-db:1' ) ) ) ) );
 } );
 
@@ -75,7 +75,7 @@ group( 'Files: only a file in that folder', static function () {
 	same( 'the file', realpath( "$dir/cv.pdf" ), DFV_Files::path( 'cv.pdf' ) );
 	same( 'not a link, a folder, a way out, or nothing', array( '', '', '', '', '' ), array_map( array( 'DFV_Files', 'path' ), array( 'link.pdf', 'folder.pdf', '../other.txt', '', 'gone.pdf' ) ) );
 	same( 'the number counts only files', array( 'all' => 1, 'alone' => 1 ), DFV_Files::count() );
-	old_lead( array( 'cv' => file_url( 'cv.pdf' ) ) );
+	lead_with_file( array( 'cv' => file_url( 'cv.pdf' ) ) );
 	same( 'now it belongs to an enquiry', array( 'all' => 1, 'alone' => 0 ), DFV_Files::count() );
 	$GLOBALS['wpdb']->fail = array( 'SELECT id, source, fields' => 'error' );
 	same( 'the database does not answer: no number', null, DFV_Files::count() );
@@ -86,7 +86,7 @@ group( 'Files: only a file in that folder', static function () {
 group( 'Files: the page of an enquiry', static function () {
 	old_files( 'cv.pdf', 'other-person.pdf' );
 	$GLOBALS['user']['caps'] = array( 'manage_options' );
-	$id    = old_lead( array( 'your-name' => 'Ann', 'cv' => file_url( 'cv.pdf' ), 'photo' => file_url( 'gone.jpg' ) ) );
+	$id    = lead_with_file( array( 'your-name' => 'Ann', 'cv' => file_url( 'cv.pdf' ), 'photo' => file_url( 'gone.jpg' ) ) );
 	$_GET  = array( 'view' => $id );
 	$page  = shown( array( 'DFV_Admin_List', 'render' ) );
 	$link  = "https://www.example.com/wp-admin/admin-post.php?action=dfv_file&#038;id=$id&#038;field=1&#038;_wpnonce=nonce-dfv_file_{$id}_1";
@@ -105,7 +105,7 @@ group( 'Files: the page of an enquiry', static function () {
 
 group( 'Files: who gets one', static function () {
 	old_files( 'cv.pdf', 'secret.pdf' );
-	$id = old_lead( array( 'your-name' => 'Ann', 'cv' => file_url( 'cv.pdf' ), 'gone' => file_url( 'gone.pdf' ), 'way' => file_url( '../other.txt' ) ) );
+	$id = lead_with_file( array( 'your-name' => 'Ann', 'cv' => file_url( 'cv.pdf' ), 'gone' => file_url( 'gone.pdf' ), 'way' => file_url( '../other.txt' ) ) );
 	same( 'not a visitor', true, 0 === strpos( ask_file( $id, 1, null, array() ), 'die: You do not have permission' ) );
 	same( 'not somebody who only writes texts', true, 0 === strpos( ask_file( $id, 1, null, array( 'edit_posts' ) ), 'die: You do not have permission' ) );
 	same( 'not without the link from the page', array( 'nonce', 'nonce' ), array( ask_file( $id, 1, '' ), ask_file( $id, 1, 'nonce-dfv_list_action' ) ) );
@@ -122,10 +122,10 @@ group( 'Files: who gets one', static function () {
 
 group( 'Files: an enquiry goes, and its file with it', static function () {
 	old_files( 'a.pdf', 'b.pdf', 'c.pdf', 'd.pdf', '名.pdf', '2024', 'nobody.pdf' );
-	$a = old_lead( array( 'n' => 'Ann', 'cv' => file_url( 'a.pdf' ), 'photo' => file_url( '名.pdf' ), 'x' => file_url( '2024' ) ) );
-	$b = old_lead( array( 'n' => 'Ben', 'cv' => file_url( 'b.pdf' ) ) );
-	$c = old_lead( array( 'n' => 'Cat', 'cv' => file_url( 'c.pdf' ), 'm' => file_url( 'b.pdf' ) ) ); // Cat typed the address of Ben's file.
-	$d = old_lead( array( 'n' => 'Dan', 'cv' => file_url( 'd.pdf' ) ) );
+	$a = lead_with_file( array( 'n' => 'Ann', 'cv' => file_url( 'a.pdf' ), 'photo' => file_url( '名.pdf' ), 'x' => file_url( '2024' ) ) );
+	$b = lead_with_file( array( 'n' => 'Ben', 'cv' => file_url( 'b.pdf' ) ) );
+	$c = lead_with_file( array( 'n' => 'Cat', 'cv' => file_url( 'c.pdf' ), 'm' => file_url( 'b.pdf' ) ) ); // Cat typed the address of Ben's file.
+	$d = lead_with_file( array( 'n' => 'Dan', 'cv' => file_url( 'd.pdf' ) ) );
 	same( 'delete one: all its files, no other', array( true, array( 'b.pdf', 'c.pdf', 'd.pdf', 'nobody.pdf' ) ), array( DFV_Store::delete( $a ), files_there() ) );
 	DFV_Store::delete( lead( array( 'n' => 'Eve', 'cv' => file_url( 'd.pdf' ) ) ) );
 	same( 'an address that a visitor typed into a new enquiry deletes nothing', array( 'b.pdf', 'c.pdf', 'd.pdf', 'nobody.pdf' ), files_there() );
@@ -150,8 +150,8 @@ group( 'Files: every other way to delete', static function () {
 	$old  = gmdate( 'Y-m-d H:i:s', time() - 6 * 366 * DAY_IN_SECONDS );
 	$make = static function () use ( $old ) {
 		old_files( 'old.pdf', 'new.pdf' );
-		old_lead( array( 'e' => 'old@example.com', 'cv' => file_url( 'old.pdf' ) ), $old );
-		old_lead( array( 'e' => 'new@example.com', 'cv' => file_url( 'new.pdf' ) ), '2026-06-01 02:00:00' );
+		lead_with_file( array( 'e' => 'old@example.com', 'cv' => file_url( 'old.pdf' ) ), $old );
+		lead_with_file( array( 'e' => 'new@example.com', 'cv' => file_url( 'new.pdf' ) ), '2026-06-01 02:00:00' );
 	};
 	$make();
 	same( 'by age', array( 1, array( 'new.pdf' ) ), array( DFV_Store::delete_older( gmdate( 'Y-m-d H:i:s', time() - 5 * 366 * DAY_IN_SECONDS ), 500 ), files_there() ) );
@@ -179,8 +179,8 @@ group( 'Files: every other way to delete', static function () {
 
 group( 'Files: when something fails', static function () {
 	old_files( 'a.pdf', 'b.pdf' );
-	$a = old_lead( array( 'e' => 'ann@example.com', 'cv' => file_url( 'a.pdf' ) ) );
-	$b = old_lead( array( 'e' => 'ben@example.com', 'cv' => file_url( 'b.pdf' ) ) );
+	$a = lead_with_file( array( 'e' => 'ann@example.com', 'cv' => file_url( 'a.pdf' ) ) );
+	$b = lead_with_file( array( 'e' => 'ben@example.com', 'cv' => file_url( 'b.pdf' ) ) );
 	$GLOBALS['wpdb']->fail = array( 'DELETE FROM' => 'error' );
 	same( 'the database does not delete the enquiry: its file stays', array( false, array( 'a.pdf', 'b.pdf' ), false ), array( DFV_Store::delete( $a ), files_there(), get_option( 'dfv_files_left' ) ) );
 	$GLOBALS['wpdb']->fail = array( 'SELECT id, source, fields' => 'error' );
@@ -189,7 +189,7 @@ group( 'Files: when something fails', static function () {
 	same( 'the screen counts it', array( 'all' => 2, 'alone' => 1 ), DFV_Files::count() );
 
 	// PHP stopped after the enquiry was deleted.
-	$c = old_lead( array( 'cv' => file_url( 'a.pdf' ) ) );
+	$c = lead_with_file( array( 'cv' => file_url( 'a.pdf' ) ) );
 	DFV_Files::remember( "AND id = $c" );
 	$GLOBALS['wpdb']->query( "DELETE FROM wp_dfv_submissions WHERE id = $c" );
 	same( 'it is written down', array( 'a.pdf' => $c ), DFV_Files::left() );
