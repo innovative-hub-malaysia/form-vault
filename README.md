@@ -78,7 +78,9 @@ must match), add the changelog entry to `readme.txt`, commit, run
 `php tests/run.php`, then `bin/build-release.sh --publish` - it builds both
 zips, pushes the branch and the tag `vX.Y.Z` to `form-vault`, pushes only the tag to
 `divi-form-vault`, and creates one Release in each repository. Every site picks
-it up within ~12 hours.
+it up within ~12 hours. When it stops half-way, run it again on the same commit: it
+goes on where it stopped. It stops before it changes anything when the tag `vX.Y.Z`
+here is not the last commit, or when a Release that is there has other files.
 
 ## Move a website to the new folder
 

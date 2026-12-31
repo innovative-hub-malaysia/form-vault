@@ -26,6 +26,9 @@
 #   bin/build-release.sh              build both zips in build/
 #   bin/build-release.sh --out <dir>  the same from the last commit into <dir>, also when the working tree is not clean (tests)
 #   bin/build-release.sh --publish    also tag v<version> and create one Release in each repository
+#
+# When --publish stops half-way, run it again on the same commit: it goes on where it stopped. A Release
+# that is there must hold the same files as the new zip, otherwise it stops before it changes anything.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -48,6 +51,10 @@ STABLE=$(git show HEAD:readme.txt | sed -n 's/^Stable tag:[[:space:]]*//p' | hea
 [ -n "$VERSION" ] || { echo "no Version header in $MAIN" >&2; exit 1; }
 [ "$VERSION" = "$CONST" ] || { echo "Version header $VERSION != constant $CONST" >&2; exit 1; }
 [ "$VERSION" = "$STABLE" ] || { echo "Version header $VERSION != readme Stable tag $STABLE" >&2; exit 1; }
+TAG="v$VERSION"
+if [ "$MODE" = "--publish" ] && git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+  [ "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$(git rev-parse HEAD)" ] || { echo "the tag $TAG is not the last commit - stop, the zips would not be what the tag says" >&2; exit 1; }
+fi
 
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
@@ -88,20 +95,51 @@ OLD_COMMIT=$(
 )
 echo "tag for $OLD: $OLD_COMMIT"
 
+# What is on GitHub for this version: "create" (no Release), "upload" (a draft without a file), "edit" (a draft with
+# the same zip), "done". A draft is what gh leaves when it breaks in the middle. Everything else is a stop.
+todo() {
+  local repo="$OWNER/$1" zip="$1-$VERSION.zip" draft files
+  draft=$(gh release list --repo "$repo" --limit 1000 --json tagName,isDraft --jq ".[] | select(.tagName == \"$TAG\") | .isDraft")
+  [ -n "$draft" ] || { echo create; return; }
+  files=$(gh release view "$TAG" --repo "$repo" --json assets --jq '.assets[].name')
+  if [ "$draft" = true ] && [ -z "$files" ]; then echo upload; return; fi
+  [ "$files" = "$zip" ] || { echo "the Release $TAG in $1 does not have just the file $zip - stop, look at it on GitHub" >&2; return 1; }
+  # Two builds of the same commit have other times in the zip, so compare what is in it.
+  gh release download "$TAG" --repo "$repo" --pattern "$zip" --dir "$TMP/there/$1" >&2
+  unzip -q "$TMP/there/$1/$zip" -d "$TMP/there/$1/files" >&2
+  mkdir -p "$TMP/here/$1"
+  unzip -q "$OUT/$zip" -d "$TMP/here/$1" >&2
+  diff -r "$TMP/here/$1" "$TMP/there/$1/files" >&2 || { echo "the Release $TAG in $1 has another zip - stop, look at it on GitHub" >&2; return 1; }
+  if [ "$draft" = true ]; then echo edit; else echo done; fi
+}
+
 if [ "$MODE" = "--publish" ]; then
-  TAG="v$VERSION"
   # Both repositories must be there under their own name before anything is published. A renamed one answers with its new name.
   for SLUG in "$NEW" "$OLD"; do
     NAME=$(gh api "repos/$OWNER/$SLUG" --jq .name)
     [ "$NAME" = "$SLUG" ] || { echo "repository $SLUG is now called $NAME - stop, the old websites would get the wrong zip" >&2; exit 1; }
   done
+  TODO_NEW=$(todo "$NEW")
+  TODO_OLD=$(todo "$OLD")
   git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || git tag -a "$TAG" -m "$TAG"
   NOTES=$(awk -v v="= $VERSION =" '$0==v {f=1; next} /^= [0-9]/ {if(f) exit} f' readme.txt)
   git push "https://github.com/$OWNER/$NEW.git" HEAD "$TAG"
   # Only the tag. Without force: a tag that is there with other files stops everything here, before the Release.
   git push "https://github.com/$OWNER/$OLD.git" "$OLD_COMMIT:refs/tags/$TAG"
   for SLUG in "$NEW" "$OLD"; do
-    gh release create "$TAG" "$OUT/$SLUG-$VERSION.zip" --repo "$OWNER/$SLUG" --verify-tag --title "$TAG" --notes "${NOTES:-$TAG}"
+    if [ "$SLUG" = "$NEW" ]; then TODO=$TODO_NEW; else TODO=$TODO_OLD; fi
+    if [ "$TODO" = done ]; then
+      echo "$TAG is in $SLUG already, with the same files"
+      continue
+    fi
+    if [ "$TODO" = create ]; then
+      gh release create "$TAG" "$OUT/$SLUG-$VERSION.zip" --repo "$OWNER/$SLUG" --verify-tag --title "$TAG" --notes "${NOTES:-$TAG}"
+    else
+      if [ "$TODO" = upload ]; then
+        gh release upload "$TAG" "$OUT/$SLUG-$VERSION.zip" --repo "$OWNER/$SLUG"
+      fi
+      gh release edit "$TAG" --repo "$OWNER/$SLUG" --verify-tag --draft=false
+    fi
     echo "published $TAG in $SLUG"
   done
 fi

@@ -1,6 +1,6 @@
 <?php
 /**
- * Unit tests without WordPress: php tests/run.php [capture cf7 guardngin privacy admin copies zips timezone]
+ * Unit tests without WordPress: php tests/run.php [capture cf7 guardngin privacy admin copies zips publish timezone]
  *
  * Without names: all of them. Needs the PHP extensions pdo_sqlite, mbstring and zip, and the programs git, zip, bash.
  *
@@ -83,7 +83,7 @@ function shown( $call, ...$args ) {
 }
 
 $parts = array_slice( $argv, 1 );
-foreach ( $parts ? $parts : array( 'capture', 'cf7', 'guardngin', 'privacy', 'admin', 'copies', 'zips', 'timezone' ) as $f ) {
+foreach ( $parts ? $parts : array( 'capture', 'cf7', 'guardngin', 'privacy', 'admin', 'copies', 'zips', 'publish', 'timezone' ) as $f ) {
 	require __DIR__ . "/test-$f.php";
 }
 echo "$passed passed, $failed failed\n";
