@@ -150,7 +150,7 @@ group( 'Nothing by mistake', static function () {
 	page_load();
 	days_later( 31 );
 	$good = get_option( 'dfv_delete_plan' );
-	foreach ( array( '', 'soon', false, array(), array( 'start' => 'soon' ) + $good, array( 'start' => 0 ) + $good, array( 'limit' => 'x' ) + $good, array( 'rest' => null ) + $good, array_diff_key( $good, array( 'ran' => 1 ) ) ) as $broken ) {
+	foreach ( array( '', 'soon', false, array(), array( 'start' => 'soon' ) + $good, array( 'start' => 0 ) + $good, array( 'limit' => 'x' ) + $good, array( 'rest' => null ) + $good, array_diff_key( $good, array( 'ran' => 1 ) ), array_diff_key( $good, array( 'gap' => 1 ) ) ) as $broken ) {
 		update_option( 'dfv_delete_plan', $broken );
 		do_action( 'dfv_cleanup' );
 		same( 'a broken plan deletes nothing and starts the wait: ' . json_encode( $broken ), array( 1, 30 ), array( count( left() ), wait_days() ) );
@@ -349,6 +349,20 @@ group( 'Off for a long time', static function () {
 	nobody_comes( 240 );
 	do_action( 'dfv_cleanup' );
 	same( 'nobody comes for the same time again: now the lead goes', 0, count( left() ) );
+
+	// A visit in the wait, or a longer time to keep the leads, changes nothing about that.
+	nobody_comes( 70 );
+	old_lead( '9 years' );
+	do_action( 'dfv_cleanup' );
+	nobody_comes( 20 );
+	do_action( 'dfv_cleanup' );
+	choose( 6 );
+	nobody_comes( 61 );
+	do_action( 'dfv_cleanup' );
+	same( 'one visit in the wait: the lead goes after it', 0, count( left() ) );
+	choose( 5 );
+	nobody_comes( 31 );
+	do_action( 'dfv_cleanup' );
 
 	nobody_comes( -700 );
 	old_lead( '6 years' );
