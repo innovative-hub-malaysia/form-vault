@@ -42,6 +42,7 @@ foreach ( array( 'both 2.0.0' => $dir, 'old one is 1.2.0' => $dir1 ) as $name =>
 		$r = site( $d, array( 'active' => $order ) );
 		same( "$name, $order[0] first: it works, alone", $order[0], $r['works'] );
 		same( "$name, $order[0] first: wp-admin says it once", 1, substr_count( (string) $r['notice'], $twice ) );
+		same( "$name, $order[0] first: the question of WordPress about the data", 1, substr_count( (string) $r['notice'], 'your leads stay' ) );
 		same( "$name, $order[0] first: update an old version first, delete at the end", $dir === $d ? 0 : 1, preg_match( '/1\. Update .*2\. Switch off .*3\. .*4\. Delete .*1\.2\.0/s', (string) $r['notice'] ) );
 		if ( $dir === $d || $new === $order[0] ) {
 			same( "$name, $order[0] first: one set of hooks, timer, functions", array( 1, true, '2.0.0' ), array( $r['saves'], $r['timer'], $r['status'] ) );

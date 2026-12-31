@@ -142,7 +142,7 @@ if ( ! class_exists( 'DFV_Copies', false ) ) :
 				sprintf( __( 'Switch off the one in the folder %s.', 'form-vault' ), $folder ),
 				__( 'Look at the list of submissions: all leads are still there.', 'form-vault' ),
 				/* translators: %s: folder of the plugin. */
-				sprintf( __( 'Delete the one in the folder %s, while the other one is switched on.', 'form-vault' ), $folder ),
+				sprintf( __( 'Delete the one in the folder %s, while the other one is switched on. WordPress asks if you want to delete "its data" too: your leads stay.', 'form-vault' ), $folder ),
 			);
 			if ( $is_old ) {
 				/* translators: %s: folder of the plugin. */

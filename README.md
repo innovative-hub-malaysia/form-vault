@@ -96,7 +96,8 @@ on. Moving is not urgent. When you do it, keep this order:
    with the same leads and settings.
 5. Look at the list of leads and send one form with `IHTEST`.
 6. Delete the one in the folder `divi-form-vault`, while the new one is switched
-   on.
+   on. WordPress asks if you want to delete the plugin "and its data": the leads
+   stay, because the new one is there.
 
 **Why the update comes first:** 2.0.0 keeps the leads whenever another copy or
 the folder `form-vault` is there. 1.2.0 does not know about another copy. When
