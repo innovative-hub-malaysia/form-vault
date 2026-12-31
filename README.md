@@ -27,7 +27,7 @@ and constants keep their old names (`dfv_`), see the comment in `form-vault.php`
 | Backend | Submissions list (filters, detail, bulk, CSV) + analytics + data/privacy tools |
 | GA4 | `generate_lead` with the shared IH schema (`lead_source`, `method`, page/form/utm/device) |
 | Personal data | WordPress tools "Export Personal Data" and "Erase Personal Data"; leads are deleted after 5 years, or after the time that is set (1 to 10 years, or never) |
-| Import | Detects the old "Divi Contact Form DB" data, one-click idempotent import, old data untouched |
+| Import | Finds the enquiries of the old "Divi Contact Form DB" and copies them after a click, 200 per page load, never twice; the old data stays untouched |
 
 ## Install / first run
 
@@ -37,9 +37,14 @@ and constants keep their old names (`dfv_`), see the comment in `form-vault.php`
 2. It needs Divi (theme or builder plugin) or Contact Form 7. With neither, the
    plugin loads safely (admin + data available) and says "No supported form
    found".
-3. On a site running the old "Divi Contact Form DB": an onboarding notice offers
-   the one-click import; after import it deactivates the old plugin (or tells
-   you to). Old data is never modified or deleted.
+3. On a site running the old "Divi Contact Form DB": a notice offers to copy its
+   enquiries. Nothing starts without a click. The page goes on by itself and says
+   at the end "655 of 655". Then it deactivates the old plugin (or tells you to),
+   but not when one enquiry could not be copied. Old data is never modified or
+   deleted. An enquiry that both plugins saved at the same time is not copied, and
+   entries in the trash of the old plugin stay there. Pressing again copies only
+   what is missing in Form Vault. That includes a copied lead that somebody
+   deleted there.
 4. Configure under **Form Vault > Settings** - two tabs: **Settings**
    (attribution, spam, GA4) and **Data & Privacy** (what is stored, export,
    manual delete tools, legacy import, uninstall behaviour). Defaults are

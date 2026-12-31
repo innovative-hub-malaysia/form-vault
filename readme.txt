@@ -37,7 +37,7 @@ Ground rules:
   until I delete them".
 
 Works on any site with Divi or Contact Form 7. If the site previously used the "Divi Contact Form DB"
-plugin, existing submissions can be imported in one click on first activation.
+plugin, its enquiries can be copied into Form Vault with one button.
 
 == Changelog ==
 
@@ -56,6 +56,16 @@ plugin, existing submissions can be imported in one click on first activation.
 * New: works with "Export Personal Data" and "Erase Personal Data" of WordPress.
 * New: the functions form_vault_status() and form_vault_has_test() for other
   plugins.
+* New: a Divi form has a name: the title of its page, with a number for a second
+  form on the page. You see it in the list, the filter, the CSV export and "By
+  form". For older leads it is only shown, nothing saved is changed.
+* New: on a phone the list shows who sent each lead.
+* Improved: the import from "Divi Contact Form DB" works in pieces and says how
+  many of the old enquiries are in Form Vault. An enquiry that both plugins saved
+  is not copied, and one from the trash of the old plugin is not either. Imported
+  leads that are too old are not deleted in the first 30 days.
+* Fix: that import did not find the old plugin in the folder
+  sb_divi_contact_form_db and left it on.
 * Fix: a lead could be lost when a text was too long or had a character that
   the database refused, for example an emoji in the title of the page or a long
   campaign name in Chinese. Fields with a name in Chinese are no longer dropped.

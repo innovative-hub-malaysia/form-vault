@@ -68,6 +68,15 @@ matrix. On a new client site: staging / behind a fresh backup - never live.
 - [x] Re-run import: 0 new rows (idempotent). Old plugin's data untouched.
 - [x] Old plugin retired (removed by the site owner after verification).
 
+Again for 2.0.0, with version 1.9.1 of the old plugin (its enquiries are the post type `divi_cf_db`):
+
+- [ ] The notice names the right number, and nothing is copied before the click.
+- [ ] With more than 200 enquiries the page goes on by itself ("Copying: 200 of 655") and ends with "655 of 655".
+- [ ] Two or three leads compared with the old plugin: date, fields, page.
+- [ ] The old plugin is off after it and still has its enquiries when it is switched on again.
+- [ ] Pressed again: "New now: 0", the same number of leads.
+- [ ] With enquiries older than "Keep leads for": the notice names their number and a date in 30 days.
+
 ## 4. Attribution
 
 - [ ] Visit `/?utm_source=google&utm_medium=cpc&utm_campaign=qa` -> browse 2 pages -> submit:
@@ -86,6 +95,8 @@ matrix. On a new client site: staging / behind a fresh backup - never live.
 
 ## 6. Backend list + CSV
 
+- [ ] A Divi form is called after its page, a second one on the same page "... 2": list, filter, CSV, "By form".
+- [ ] On a phone each row shows the date and the name before it is opened.
 - [ ] Filters (form / source / spam / date range) + search each narrow correctly; combined filters AND.
 - [ ] Detail view shows all fields + full attribution; viewing a New row marks it Read.
 - [ ] Bulk mark spam / genuine / delete work. Menu badge = count of New genuine rows.
@@ -108,7 +119,7 @@ matrix. On a new client site: staging / behind a fresh backup - never live.
 
 - [ ] Export ALL streams a complete CSV.
 - [ ] Delete by id / date range / email each delete exactly the matching rows, after the confirm.
-- [ ] Legacy import row appears there while old data is detectable.
+- [ ] "Import from the old plugin" is there as long as the old plugin has enquiries.
 - [ ] `wp cron event list | grep dfv` shows one daily `dfv_cleanup`.
 - [ ] New site: "Keep leads for" says 5 years. Each choice shows how many leads are older now.
 - [ ] Site updated from 1.x with leads older than 5 years: notice on the dashboard with number, date, export and
