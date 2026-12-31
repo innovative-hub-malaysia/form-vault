@@ -176,6 +176,7 @@ group( 'Another time', static function () {
 	choose( 0 );
 	do_action( 'dfv_cleanup' );
 	choose( 2 );
+	same( 'from "keep" to a number of years: the date is there at once', 30, wait_days() );
 	do_action( 'dfv_cleanup' );
 	same( 'from "keep" to a number of years', array( 30, 2 ), array( wait_days(), count( left() ) ) );
 	days_later( 31 );
@@ -221,11 +222,19 @@ group( 'Old leads appear later', static function () {
 	update_option( 'dfv_delete_plan', array( 'ran' => time() - 2 * DAY_IN_SECONDS ) + get_option( 'dfv_delete_plan' ) );
 	do_action( 'dfv_cleanup' );
 	same( 'two days without a visitor are normal', 0, count( left() ) );
-	update_option( 'dfv_delete_plan', array( 'ran' => time() - 4 * DAY_IN_SECONDS ) + get_option( 'dfv_delete_plan' ) );
-	choose( 6 );
 	old_lead( '7 years' );
+	choose( 6 );
 	do_action( 'dfv_cleanup' );
-	same( 'a longer time does not hide that', array( 1, 30 ), array( count( left() ), wait_days() ) );
+	same( 'a longer time does not hide a new old lead', array( 1, 30 ), array( count( left() ), wait_days() ) );
+	days_later( 31 );
+	update_option( 'dfv_delete_plan', array( 'ran' => time() - 4 * DAY_IN_SECONDS ) + get_option( 'dfv_delete_plan' ) );
+	choose( 7 );
+	choose( 8 );
+	settings( array( 'keep_years' => 8 ) );
+	$GLOBALS['wpdb']->query( "UPDATE wp_dfv_submissions SET submitted_at = '2012-01-01 00:00:00'" );
+	update_option( 'dfv_delete_plan', array( 'rest' => 1 ) + get_option( 'dfv_delete_plan' ) );
+	do_action( 'dfv_cleanup' );
+	same( 'nor days without a clean-up', array( 1, 30 ), array( count( left() ), wait_days() ) );
 } );
 
 /** Many old rows at once, the oldest one last. */
