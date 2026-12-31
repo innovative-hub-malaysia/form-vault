@@ -58,6 +58,9 @@ class DFV_Import {
 	/** Entries per page load. */
 	const PIECE = 200;
 
+	/** After so many entries COPIED_OPTION is saved. The server can stop PHP in the middle of a piece. */
+	const SAVE = 25;
+
 	/** Seconds between two copies of the same enquiry, at most. Sending the email can take a while. */
 	const SAME_TIME = 300;
 
@@ -84,6 +87,13 @@ class DFV_Import {
 	protected static $table_candidates = array( 'divi_contact%', 'dcfdb%', 'divi_cfdb%', 'cfdb%' );
 
 	/**
+	 * Could detect() not read something? Then "nothing found" means nothing.
+	 *
+	 * @var bool
+	 */
+	protected static $unread = false;
+
+	/**
 	 * Current import state.
 	 *
 	 * @return array See blank().
@@ -105,6 +115,7 @@ class DFV_Import {
 			'name'       => '',
 			'last'       => 0, // Where the next piece starts.
 			'total'      => 0, // Entries that were looked at.
+			'source'     => 0, // Entries in the old plugin, counted at the end.
 			'imported'   => 0,
 			'dup'        => 0, // In Form Vault before.
 			'gone'       => 0, // Copied before and deleted in Form Vault.
@@ -112,6 +123,7 @@ class DFV_Import {
 			'failed'     => 0, // The database refused it.
 			'last_run'   => '',
 			'diag'       => array(),
+			'unsure'     => false, // Can one that was deleted under version 1 come back? See version_1().
 		);
 	}
 
@@ -128,16 +140,24 @@ class DFV_Import {
 		 */
 		$pinned = apply_filters( 'dfv_legacy_source', null );
 		if ( is_array( $pinned ) && ! empty( $pinned['type'] ) && ! empty( $pinned['name'] ) ) {
-			$pinned['count'] = ! empty( $pinned['count'] ) ? (int) $pinned['count'] : self::count_source( $pinned );
+			$pinned['count'] = ! empty( $pinned['count'] ) ? (int) $pinned['count'] : (int) self::count_source( $pinned );
 			return $pinned;
 		}
 
 		global $wpdb;
+		self::$unread = false;
 
 		// Pattern 1: a CPT. Pick the candidate with the most rows.
 		$best = null;
 		foreach ( self::$cpt_candidates as $cpt ) {
-			$count = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_status NOT IN ( 'trash', 'auto-draft' )", $cpt ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$count = self::count_source(
+				array(
+					'type' => 'cpt',
+					'name' => $cpt,
+				)
+			);
+
+			self::$unread = self::$unread || null === $count;
 			if ( $count > 0 && ( null === $best || $count > $best['count'] ) ) {
 				$best = array(
 					'type'  => 'cpt',
@@ -154,6 +174,7 @@ class DFV_Import {
 		foreach ( self::$table_candidates as $pattern ) {
 			$like   = $wpdb->esc_like( $wpdb->prefix ) . $pattern;
 			$tables = $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $like ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			self::$unread = self::$unread || $wpdb->last_error;
 			foreach ( (array) $tables as $table ) {
 				// Never match our own table.
 				if ( $table === DFV_Install::table_name() ) {
@@ -176,16 +197,32 @@ class DFV_Import {
 	/**
 	 * Count rows in a descriptor's source.
 	 *
-	 * @param array $src Descriptor.
-	 * @return int
+	 * @param array $src   Descriptor.
+	 * @param int   $after Only those behind this place (see `last` in blank()).
+	 * @return int|null Null when the database did not answer.
 	 */
-	protected static function count_source( array $src ) {
+	protected static function count_source( array $src, $after = 0 ) {
 		global $wpdb;
 		if ( 'cpt' === $src['type'] ) {
-			return (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_status NOT IN ( 'trash', 'auto-draft' )", $src['name'] ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			$count = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_status NOT IN ( 'trash', 'auto-draft' ) AND ID > %d", $src['name'], $after ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			return null === $count ? null : (int) $count;
 		}
 		$table = preg_replace( '/[^A-Za-z0-9_]/', '', (string) $src['name'] );
-		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}`" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$count = $wpdb->get_var( "SELECT COUNT(*) FROM `{$table}`" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		return null === $count ? null : max( 0, (int) $count - $after );
+	}
+
+	/**
+	 * Stop here when the last read failed. WordPress gives an empty list then, which looks like "nothing left".
+	 *
+	 * @param bool $failed Is it known already?
+	 * @throws RuntimeException When it failed. run() makes a message of it.
+	 */
+	protected static function check_read( $failed = false ) {
+		global $wpdb;
+		if ( $failed || $wpdb->last_error ) {
+			throw new RuntimeException( 'The database did not answer.' );
+		}
 	}
 
 	/**
@@ -194,7 +231,11 @@ class DFV_Import {
 	 * @return array State (see state()), and `error` when nothing could be done.
 	 */
 	public static function run() {
-		$src = self::detect();
+		$stopped = array( 'error' => __( 'The import stopped, because the database did not answer. Nothing is lost, and the old plugin was not switched off. Please press the button again under Settings > Data & Privacy.', 'form-vault' ) );
+		$src     = self::detect();
+		if ( self::$unread ) {
+			return $stopped + self::state();
+		}
 		if ( ! $src ) {
 			delete_option( self::STATE_OPTION );
 			return array( 'error' => __( 'No enquiries of the old plugin were found.', 'form-vault' ) ) + self::state();
@@ -209,6 +250,8 @@ class DFV_Import {
 		}
 		try {
 			$state = self::piece( $src );
+		} catch ( RuntimeException $e ) {
+			return $stopped + self::state();
 		} finally {
 			WP_Upgrader::release_lock( 'dfv_import' );
 		}
@@ -216,18 +259,78 @@ class DFV_Import {
 	}
 
 	/**
-	 * A website that imported with an older version: remember those entries, before somebody deletes one.
+	 * Remember copied entries before somebody deletes one. The first time, all of them: the website may have imported
+	 * with version 1, which remembered nothing.
+	 *
+	 * @param string $and Which submissions, see DFV_Store::legacy_refs(). Empty = only that first time.
 	 */
-	public static function remember() {
-		if ( false !== get_option( self::COPIED_OPTION ) || ! DFV_Install::table_exists() ) {
+	public static function remember( $and = '' ) {
+		global $wpdb;
+		$copied = get_option( self::COPIED_OPTION );
+		$first  = ! is_array( $copied );
+		if ( ( ! $first && '' === $and ) || ! DFV_Install::table_exists() ) {
 			return;
 		}
-		$copied = array();
-		foreach ( array_keys( DFV_Store::legacy_refs() ) as $ref ) {
-			$cut = (int) strrpos( $ref, ':' );
-			$copied[ substr( $ref, 0, $cut ) ][ substr( $ref, $cut + 1 ) ] = 1;
+		$refs = DFV_Store::legacy_refs( $first ? '' : $and );
+		if ( $first && $wpdb->last_error ) {
+			return; // Next time.
 		}
-		update_option( self::COPIED_OPTION, $copied, false );
+		$new = $first ? array() : $copied;
+		foreach ( array_keys( $refs ) as $ref ) {
+			$cut = (int) strrpos( $ref, ':' );
+			$new[ substr( $ref, 0, $cut ) ][ substr( $ref, $cut + 1 ) ] = 1;
+		}
+		if ( $first ) {
+			$new = self::version_1( $new );
+			if ( null === $new ) {
+				return;
+			}
+		}
+		if ( $new !== $copied ) {
+			update_option( self::COPIED_OPTION, $new, false );
+		}
+	}
+
+	/**
+	 * Entries that version 1 copied and that were deleted in Form Vault before the update. When its import reached the end
+	 * and nothing was left out, it had copied every entry of that day, also those in the trash. When not, nothing is
+	 * guessed: the state says so, and the texts warn that one can come back.
+	 *
+	 * @param array $copied What is known from the submissions, see copied().
+	 * @return array|null The same with those entries. Null when the database did not answer.
+	 */
+	protected static function version_1( array $copied ) {
+		global $wpdb;
+		$old = get_option( self::STATE_OPTION );
+		if ( ! $copied && ! is_array( $old ) ) {
+			return $copied; // Never imported.
+		}
+		$state = self::state();
+		$whole = is_array( $old ) && ! isset( $old['name'] ) && $state['done'] && ! $state['failed'] && ! $state['unmappable'] && ( ! isset( $old['skipped'] ) || $old['skipped'] <= $state['dup'] );
+		$src   = $whole ? self::detect() : null;
+		$name  = $src ? $src['type'] . ':' . $src['name'] : '';
+		$posts = array();
+		if ( $src && 'cpt' === $src['type'] && ( ! $copied || isset( $copied[ $name ] ) ) ) {
+			$posts = $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_date, post_date_gmt FROM {$wpdb->posts} WHERE post_type = %s ORDER BY ID ASC", $src['name'] ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+		if ( $whole && ( self::$unread || $wpdb->last_error ) ) {
+			return null;
+		}
+		if ( ! $posts ) {
+			$state['unsure'] = true;
+			update_option( self::STATE_OPTION, $state, false );
+			return $copied;
+		}
+
+		// Up to the highest one that is still here. Behind it, only as many as version 1 counted, and none that is newer
+		// than its import: the last ones may be deleted too, but one that was never copied must not get lost.
+		$high = isset( $copied[ $name ] ) ? max( array_map( 'intval', array_keys( $copied[ $name ] ) ) ) : 0;
+		foreach ( $posts as $i => $post ) {
+			if ( (int) $post['ID'] <= $high || ( $i < self::there( $state ) && self::post_time( (object) $post ) <= $state['last_run'] ) ) {
+				$copied[ $name ][ $post['ID'] ] = 1;
+			}
+		}
+		return $copied;
 	}
 
 	/**
@@ -245,6 +348,7 @@ class DFV_Import {
 	 *
 	 * @param array $src Descriptor.
 	 * @return array State.
+	 * @throws RuntimeException When the database did not answer. The next call goes on from the last piece that was saved.
 	 */
 	protected static function piece( array $src ) {
 		global $wpdb;
@@ -255,21 +359,37 @@ class DFV_Import {
 				'running' => true,
 				'name'    => $name,
 			) + self::blank();
+			update_option( self::STATE_OPTION, $state, false );
 		}
 
 		$rows = 'cpt' === $src['type'] ? self::read_cpt_rows( $src['name'], (int) $state['last'] ) : self::read_table_rows( $src['name'], (int) $state['last'] );
-		$have = $rows ? DFV_Store::legacy_refs() : array();
-		$live = $rows ? DFV_Store::live_between( min( array_column( $rows, 'submitted_at' ) ), max( array_column( $rows, 'submitted_at' ) ), self::SAME_TIME ) : array();
+		$have = array();
+		$live = array();
+		if ( $rows ) {
+			$have = DFV_Store::legacy_refs();
+			self::check_read();
+			$live = DFV_Store::live_between( min( array_column( $rows, 'submitted_at' ) ), max( array_column( $rows, 'submitted_at' ) ), self::SAME_TIME );
+			self::check_read();
+		}
 
-		$copied = self::copied();
+		$copied  = self::copied();
 		$copied += array( $name => array() );
+		$known   = array(); // In Form Vault already.
+		foreach ( $rows as $legacy ) {
+			if ( isset( $have[ $name . ':' . $legacy['id'] ] ) || ( $legacy['fields'] && self::saved_live( $legacy, $live ) ) ) {
+				$known[ $legacy['id'] ]           = 1;
+				$copied[ $name ][ $legacy['id'] ] = 1;
+			}
+		}
+		update_option( self::COPIED_OPTION, $copied, false );
+
+		$new = 0;
 		foreach ( $rows as $legacy ) {
 			$ref           = $name . ':' . $legacy['id'];
 			$state['last'] = 'cpt' === $src['type'] ? (int) $legacy['id'] : $state['last'] + 1;
 			$state['total']++;
-			if ( isset( $have[ $ref ] ) || ( $legacy['fields'] && self::saved_live( $legacy, $live ) ) ) {
+			if ( isset( $known[ $legacy['id'] ] ) ) {
 				$state['dup']++;
-				$copied[ $name ][ $legacy['id'] ] = 1;
 				continue;
 			}
 			if ( isset( $copied[ $name ][ $legacy['id'] ] ) ) {
@@ -317,20 +437,32 @@ class DFV_Import {
 			} else {
 				$state['imported']++;
 				$copied[ $name ][ $legacy['id'] ] = 1;
-				$new = true;
+				if ( 0 === ++$new % self::SAVE ) {
+					update_option( self::COPIED_OPTION, $copied, false );
+				}
 			}
 		}
 
-		if ( ! empty( $new ) ) {
+		ksort( $copied[ $name ] );
+		if ( $new ) {
 			DFV_Cleanup::wait(); // Some may be older than the time that leads are kept. Show the notice now, not after the next clean-up.
-		}
-		if ( count( $rows ) < self::PIECE ) {
-			$state['running']  = false;
-			$state['done']     = true;
-			$state['last_run'] = current_time( 'mysql', true );
 		}
 		update_option( self::COPIED_OPTION, $copied, false );
 		update_option( self::STATE_OPTION, $state, false );
+
+		if ( count( $rows ) < self::PIECE ) {
+			// The end? Only when the old plugin has nothing behind the last one. A read can also give nothing by mistake.
+			$left = self::count_source( $src, (int) $state['last'] );
+			$all  = self::count_source( $src );
+			self::check_read( null === $left || null === $all || ( $left && ! $rows ) );
+			if ( ! $left ) {
+				$state['running']  = false;
+				$state['done']     = true;
+				$state['source']   = $all;
+				$state['last_run'] = current_time( 'mysql', true );
+				update_option( self::STATE_OPTION, $state, false );
+			}
+		}
 		return $state;
 	}
 
@@ -345,13 +477,23 @@ class DFV_Import {
 	}
 
 	/**
+	 * How many entries appeared behind the import, for example out of the trash of the old plugin.
+	 *
+	 * @param array $state State.
+	 * @return int
+	 */
+	public static function late( array $state ) {
+		return max( 0, (int) $state['source'] - (int) $state['total'] );
+	}
+
+	/**
 	 * Is nothing missing? One that was deleted here on purpose is not missing.
 	 *
 	 * @param array $state State.
 	 * @return bool
 	 */
 	public static function complete( array $state ) {
-		return self::there( $state ) + (int) $state['gone'] === (int) $state['total'];
+		return $state['done'] && ! self::late( $state ) && self::there( $state ) + (int) $state['gone'] === (int) $state['total'];
 	}
 
 	/**
@@ -396,11 +538,20 @@ class DFV_Import {
 	 * @param string $cpt   Post type.
 	 * @param int    $after Last ID that was looked at.
 	 * @return object[]
+	 * @throws RuntimeException See check_read().
 	 */
 	protected static function posts( $cpt, $after ) {
 		global $wpdb;
 		$posts = $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_title, post_content, post_excerpt, post_parent, post_date, post_date_gmt FROM {$wpdb->posts} WHERE post_type = %s AND post_status NOT IN ( 'trash', 'auto-draft' ) AND ID > %d ORDER BY ID ASC LIMIT %d", $cpt, $after, self::PIECE ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-		update_meta_cache( 'post', array_column( (array) $posts, 'ID' ) );
+		self::check_read();
+		$ids = array_column( (array) $posts, 'ID' );
+		update_meta_cache( 'post', $ids );
+		if ( $wpdb->last_error ) {
+			foreach ( $ids as $id ) {
+				wp_cache_delete( $id, 'post_meta' ); // WordPress keeps "no fields" for them otherwise, and "Continue" would see that.
+			}
+			self::check_read( true );
+		}
 		return array_map(
 			static function ( $post ) {
 				$post['ID'] = (int) $post['ID'];
@@ -772,6 +923,7 @@ class DFV_Import {
 		}
 
 		$raw = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM `{$table}` ORDER BY `{$id_col}` ASC LIMIT %d OFFSET %d", self::PIECE, $after ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		self::check_read();
 
 		$rows = array();
 		foreach ( (array) $raw as $r ) {

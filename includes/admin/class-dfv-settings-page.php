@@ -551,7 +551,7 @@ class DFV_Settings_Page {
 					),
 					array(
 						__( 'Where is the old "Divi Contact Form DB" data?', 'form-vault' ),
-						__( 'If that plugin was on the site before, its enquiries can be copied into Form Vault with one button: Settings > Data & Privacy > Import from the old plugin. The old plugin keeps its own copy, and pressing the button again never makes doubles. A copied lead that you delete in Form Vault does not come back. But the old plugin still has its own copy: when a person asks you to erase their data, delete it there too. Old enquiries follow "Keep leads for" like all others: those that are too old are deleted, but not in the first 30 days, and a notice says how many and when.', 'form-vault' ),
+						__( 'If that plugin was on the site before, its enquiries can be copied into Form Vault with one button: Settings > Data & Privacy > Import from the old plugin. The old plugin keeps its own copy, and pressing the button again never makes doubles. A copied lead that you delete in Form Vault does not come back. If you deleted it before the update to version 2, it may, and the text above the button says so then. The old plugin still has its own copy: when a person asks you to erase their data, delete it there first. Old enquiries follow "Keep leads for" like all others: those that are too old are deleted, but not in the first 30 days, and a notice says how many and when.', 'form-vault' ),
 					),
 					array(
 						__( 'Who do I contact?', 'form-vault' ),

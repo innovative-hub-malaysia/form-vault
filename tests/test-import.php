@@ -165,11 +165,11 @@ group( 'Import: entries that are not normal', static function () {
 group( 'Import: the table refuses', static function () {
 	old_entry( 1, array( 'Name' => 'Ann' ) );
 	update_option( 'active_plugins', array( 'sb_divi_contact_form_db/sb_divi_contact_form_db.php' ) );
-	$GLOBALS['wpdb']->query( 'ALTER TABLE wp_dfv_submissions RENAME TO away' );
+	$GLOBALS['wpdb']->query( "CREATE TRIGGER full BEFORE INSERT ON wp_dfv_submissions BEGIN SELECT RAISE( ABORT, 'the disk is full' ); END" );
 	ini_set( 'error_log', '/dev/null' );
 	press();
 	ini_restore( 'error_log' );
-	$GLOBALS['wpdb']->query( 'ALTER TABLE away RENAME TO wp_dfv_submissions' );
+	$GLOBALS['wpdb']->query( 'DROP TRIGGER full' );
 	same( 'it says 0 of 1, the old plugin stays on', array( 1, 1 ), array( preg_match( '/0 of 1/', import_notice() ), count( get_option( 'active_plugins' ) ) ) );
 	press();
 	same( 'the next press brings it', array( 1, 1 ), array( count( rows() ), preg_match( '/1 of 1/', import_notice() ) ) );
@@ -198,6 +198,208 @@ group( 'Import: what was deleted stays deleted', static function () {
 	same( 'and it says so', 1, preg_match( '/3 of 8 old enquiries are in Form Vault\. Deleted in Form Vault, so not copied again: 5\. New now: 1\./', import_notice() ) );
 	same( 'nothing is missing, so the old plugin is off', array(), get_option( 'active_plugins' ) );
 	same( 'the memory has only numbers', array( 'cpt:divi_cf_db' => array_fill_keys( range( 1, 8 ), 1 ) ), get_option( 'dfv_import_copied' ) );
+} );
+
+/** Names in the vault. */
+function names() {
+	return array_map( static function ( $r ) { return $r['fields']['name']; }, rows() );
+}
+
+/** A website where version 1 copied five entries. One more came after it. */
+function version_1( $state = array() ) {
+	for ( $i = 1; $i <= 6; $i++ ) {
+		old_entry( $i, array( 'Name' => "P$i", 'Email' => "p$i@example.com" ), "2024-03-0$i 09:30:00", array( 'status' => 2 === $i ? 'trash' : 'publish' ) );
+		if ( $i < 6 ) {
+			DFV_Store::insert( array( 'source' => 'legacy', 'fields' => array( 'name' => "P$i", 'email' => "p$i@example.com", '_legacy_ref' => "cpt:divi_cf_db:$i" ) ) );
+		}
+	}
+	update_option( 'dfv_import_state', $state + array( 'done' => true, 'imported' => 5, 'skipped' => 0, 'dup' => 0, 'unmappable' => 0, 'failed' => 0, 'last_run' => '2024-03-05 12:00:00', 'diag' => array() ) );
+}
+
+/** Deleted while version 1 was there, which remembered nothing. */
+function gone_in_version_1( $where ) {
+	$GLOBALS['wpdb']->query( "DELETE FROM wp_dfv_submissions WHERE $where" );
+}
+
+group( 'Import: deleted before the update from version 1', static function () {
+	$GLOBALS['user']['caps'] = array( 'manage_options' );
+	version_1();
+	gone_in_version_1( 'id IN ( 1, 5 )' ); // The oldest, and the one with the highest number.
+	DFV_Onboarding::init();
+	same( 'the text can promise it', 1, preg_match( '/never brings back what you deleted in Form Vault/', import_part() ) );
+	press();
+	same( 'version 1 had copied everything: only the new one comes', array( 'P2', 'P3', 'P4', 'P6' ), names() );
+} );
+
+group( 'Import: all deleted before the update from version 1', static function () {
+	version_1();
+	gone_in_version_1( '1 = 1' );
+	DFV_Onboarding::init();
+	press();
+	same( 'only the new one comes', array( 'P6' ), names() );
+} );
+
+group( 'Import: deleted before the update, and version 1 did not save when it ran', static function () {
+	version_1( array( 'last_run' => '' ) );
+	gone_in_version_1( 'id = 3' );
+	DFV_Onboarding::init();
+	press();
+	same( 'known all the same, a higher one is still here', array( 'P1', 'P2', 'P4', 'P5', 'P6' ), names() );
+} );
+
+group( 'Import: an old entry was deleted in the old plugin after version 1 copied it', static function () {
+	version_1();
+	$GLOBALS['wpdb']->query( 'DELETE FROM wp_posts WHERE ID = 1' ); // Now the new one is the fifth.
+	DFV_Onboarding::init();
+	press();
+	same( 'the new one is not taken for a copied one', array( 'P1', 'P2', 'P3', 'P4', 'P5', 'P6' ), names() );
+} );
+
+group( 'Import: more old entries than version 1 had copied', static function () {
+	version_1( array( 'imported' => 1, 'dup' => 3 ) );
+	gone_in_version_1( 'id IN ( 1, 5 )' ); // Number 5 has an old date, but it came later.
+	DFV_Onboarding::init();
+	press();
+	same( 'one that was never copied is not taken for a deleted one', array( 'P2', 'P3', 'P4', 'P5', 'P6' ), names() );
+} );
+
+foreach ( array( 'failed' => 'one was refused', 'unmappable' => 'one could not be read', 'done' => 'it never reached the end', 'skipped' => 'an older state without the reason' ) as $key => $why ) {
+	group( "Import: version 1 was not complete, $why", static function () use ( $key ) {
+		$GLOBALS['user']['caps'] = array( 'manage_options' );
+		version_1( array( $key => 'done' === $key ? false : 1 ) );
+		gone_in_version_1( 'id = 3' );
+		DFV_Onboarding::init();
+		$part = import_part();
+		same( 'no promise, but a warning', array( 0, 1 ), array( preg_match( '/never brings back/', $part ), preg_match( '/deleted in Form Vault before the update to version 2 can come back/', $part ) ) );
+		press();
+		same( 'nothing is guessed: it comes back', 1, count( array_keys( names(), 'P3' ) ) );
+		DFV_Privacy::erase( 'p3@example.com' );
+		press();
+		same( 'from now on it stays away, and the promise is true', array( 0, 1 ), array( count( array_keys( names(), 'P3' ) ), preg_match( '/never brings back/', import_part() ) ) );
+	} );
+}
+
+group( 'Import: the clean-up deletes before anybody opened wp-admin', static function () {
+	version_1();
+	DFV_Store::delete_older( '2024-03-04 23:59:59', 500 ); // Dates of today, so nothing.
+	$GLOBALS['wpdb']->query( "UPDATE wp_dfv_submissions SET submitted_at = '2020-01-01 00:00:00' WHERE id = 3" );
+	DFV_Store::delete_older( '2020-02-01 00:00:00', 500 );
+	DFV_Onboarding::init();
+	press();
+	same( 'remembered all the same, and the others too', array( 'P1', 'P2', 'P4', 'P5', 'P6' ), names() );
+} );
+
+foreach ( array( 'error' => 'fails', 'empty' => 'gives nothing' ) as $how => $what ) {
+	foreach ( array( 'ORDER BY ID ASC LIMIT' => 'the next entries', 'COUNT(*) FROM wp_posts' => 'the number of entries', 'FROM wp_postmeta' => 'the fields', "source = 'legacy' AND id >" => 'the copied ones', "source <> 'legacy' AND submitted_at >=" => 'the live ones' ) as $part => $read ) {
+		if ( 'empty' === $how && preg_match( '/source|postmeta/', $part ) ) {
+			continue; // Nothing copied, nothing live and no fields are normal.
+		}
+		group( "Import: a read $what: $read", static function () use ( $part, $how ) {
+			$old = 'sb_divi_contact_form_db/index.php';
+			update_option( 'active_plugins', array( $old ) );
+			for ( $i = 1; $i <= 450; $i++ ) {
+				old_entry( $i, array( 'Name' => "P$i" ) );
+			}
+			press( 1 );
+			$GLOBALS['wpdb']->fail = array( $part => $how );
+			$_REQUEST              = array( '_wpnonce' => 'nonce-dfv_run_import' );
+			$to                    = shown( array( 'DFV_Onboarding', 'handle_import' ) );
+			$GLOBALS['wpdb']->fail = array();
+			same( 'no end: the old plugin stays on, 200 copies, the page has "Continue" and does not go on by itself', array( array( $old ), 200, 0, 1 ), array( get_option( 'active_plugins' ), count( rows() ), preg_match( '/go=/', $to ), preg_match( '/>Continue</', import_part() ) ) );
+			same( 'an error, not a result', array( 1, 0 ), array( preg_match( '/The import stopped, because the database did not answer/', $text = import_notice() ), preg_match( '/ of \d+ old/', $text ) ) );
+			press();
+			same( '"Continue" brings the rest', array( 450, 1, array() ), array( count( rows() ), preg_match( '/450 of 450/', import_notice() ), get_option( 'active_plugins' ) ) );
+			same( 'none twice', 450, count( array_unique( names() ) ) );
+		} );
+	}
+}
+
+group( 'Import: the database does not answer at the first page after the update', static function () {
+	version_1();
+	gone_in_version_1( 'id = 3' );
+	foreach ( array( "source = 'legacy' AND id >", 'COUNT(*) FROM wp_posts', 'SELECT ID, post_date, post_date_gmt FROM' ) as $part ) {
+		$GLOBALS['wpdb']->fail = array( $part => 'error' );
+		DFV_Onboarding::init();
+		same( "not remembered as nothing: $part", false, get_option( 'dfv_import_copied' ) );
+	}
+	$GLOBALS['wpdb']->fail = array();
+	DFV_Onboarding::init();
+	press();
+	same( 'the next page learns it', false, in_array( 'P3', names(), true ) );
+} );
+
+group( 'Import: an entry that appears behind it', static function () {
+	update_option( 'active_plugins', array( 'sb_divi_contact_form_db/index.php' ) );
+	for ( $i = 1; $i <= 250; $i++ ) {
+		old_entry( $i, array( 'Name' => "P$i" ), '2024-03-01 09:30:00', array( 'status' => 9 === $i ? 'trash' : 'publish' ) );
+	}
+	press( 1 );
+	$GLOBALS['wpdb']->query( "UPDATE wp_posts SET post_status = 'publish' WHERE ID = 9" ); // Out of the trash, in the middle of it.
+	press();
+	same( 'the number at the end tells it, and the old plugin stays on', array( 1, 1 ), array( preg_match( '/249 of 250 old enquiries.*1 came during the import/', import_notice() ), count( get_option( 'active_plugins' ) ) ) );
+	press();
+	same( 'the next press brings it', array( 250, array() ), array( count( rows() ), get_option( 'active_plugins' ) ) );
+} );
+
+group( 'Import: PHP is killed in the middle', static function () {
+	DFV_Onboarding::init();
+	$now = get_date_from_gmt( gmdate( 'Y-m-d H:i:s' ) );
+	lead( array( 'name' => 'Both', 'email' => 'both@example.com' ) ); // Saved by both plugins.
+	for ( $i = 1; $i <= 60; $i++ ) {
+		old_entry( $i, array( 'Name' => "P$i", 'Email' => "p$i@example.com" ) );
+	}
+	old_entry( 61, array( 'Name' => 'Both', 'Email' => 'both@example.com' ), $now );
+	$GLOBALS['wpdb']->fail = array( 'INSERT' => 40 );
+	try {
+		press( 1 );
+	} catch ( Exception $e ) {
+		same( 'killed after 40', 41, count( rows() ) );
+	}
+	$GLOBALS['wpdb']->fail = array();
+	$GLOBALS['locks']      = array();
+	$memory                = get_option( 'dfv_import_copied' );
+	same( 'the memory has the first 25, and the one that was there before', 26, count( $memory['cpt:divi_cf_db'] ) );
+	foreach ( array( 'p7@example.com', 'p39@example.com', 'both@example.com' ) as $person ) { // Number 39 was not in the memory.
+		DFV_Privacy::erase( $person );
+	}
+	press();
+	same( 'nobody who was erased comes back, nothing else is missing', array( 58, array() ), array( count( rows() ), array_intersect( names(), array( 'P7', 'P39', 'Both' ) ) ) );
+	same( 'and it says so', 1, preg_match( '/58 of 61 .*not copied again: 3\./', import_notice() ) );
+} );
+
+foreach ( array(
+	'all'            => static function () { DFV_Store::delete_by( array( 'all' => true ) ); },
+	'a range'        => static function () { DFV_Store::delete_by( array( 'date_from' => '2024-01-01', 'date_to' => '2024-12-31' ) ); },
+	'the clean-up'   => static function () { DFV_Store::delete_older( '2024-12-31 00:00:00', 500 ); },
+	'a live one too' => static function () { DFV_Privacy::erase( 'both@example.com' ); },
+) as $what => $delete ) {
+	group( "Import: PHP is killed before it saves anything, then somebody deletes: $what", static function () use ( $delete ) {
+		DFV_Onboarding::init();
+		lead( array( 'name' => 'Both', 'email' => 'both@example.com' ) );
+		for ( $i = 1; $i <= 20; $i++ ) {
+			old_entry( $i, array( 'Name' => "P$i" ) );
+		}
+		old_entry( 21, array( 'Name' => 'Both', 'Email' => 'both@example.com' ), get_date_from_gmt( gmdate( 'Y-m-d H:i:s' ) ) );
+		$GLOBALS['wpdb']->fail = array( 'INSERT' => 10 );
+		try {
+			press( 1 );
+		} catch ( Exception $e ) {
+			$GLOBALS['locks'] = array();
+		}
+		$GLOBALS['wpdb']->fail = array();
+		$before                = names();
+		$delete();
+		$gone = array_diff( $before, names() );
+		press();
+		same( 'none of them comes back, the others come', array( true, array(), 21 - count( $gone ) ), array( count( $gone ) > 0, array_values( array_intersect( $gone, names() ) ), count( rows() ) ) );
+	} );
+}
+
+group( 'Import: the offer', static function () {
+	$GLOBALS['user']['caps'] = array( 'manage_options' );
+	old_entry( 1, array( 'Name' => 'Ann' ) );
+	update_option( 'dfv_onboarding_pending', 1 );
+	same( 'what to do when somebody asked to be erased, before the click', array( 1, 1 ), array( preg_match( '/asked to be erased\? Delete their enquiry in the old plugin first/', import_notice() ), preg_match( '/asked to be erased\? Delete their enquiry in the old plugin first/', import_part() ) ) );
 } );
 
 group( 'Import: a website that did it with version 1', static function () {

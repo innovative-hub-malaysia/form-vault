@@ -76,6 +76,9 @@ Again for 2.0.0, with version 1.9.1 of the old plugin (its enquiries are the pos
 - [ ] The old plugin is off after it and still has its enquiries when it is switched on again.
 - [ ] Pressed again: "New now: 0", the same number of leads.
 - [ ] One copied lead deleted, pressed again: it stays away, and the text says so.
+- [ ] Updated from version 1 with an import: the text above the button promises that deleted leads stay away, or warns
+      that they can come back when that import left something out.
+- [ ] The offer says what to do first when somebody asked to be erased.
 - [ ] With enquiries older than "Keep leads for": the notice names their number and a date in 30 days.
 
 ## 4. Attribution

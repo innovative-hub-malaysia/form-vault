@@ -45,8 +45,11 @@ and constants keep their old names (`dfv_`), see the comment in `form-vault.php`
    entries in the trash of the old plugin stay there. Pressing again copies only
    what was never copied: a lead that somebody deleted in Form Vault stays deleted.
    For this the option `dfv_import_copied` keeps the numbers of the copied
-   entries, nothing else. When a person asks to be erased, delete the enquiry in
-   the old plugin too.
+   entries, nothing else. Version 1 did not keep them. If its import left
+   something out, a lead that was deleted before the update can come back, and the
+   text above the button says so. When the database does not answer, the import
+   stops, the old plugin stays on, and the button goes on from there. When a
+   person asks to be erased, delete the enquiry in the old plugin first.
 4. Configure under **Form Vault > Settings** - two tabs: **Settings**
    (attribution, spam, GA4) and **Data & Privacy** (what is stored, export,
    manual delete tools, legacy import, uninstall behaviour). Defaults are

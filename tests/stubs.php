@@ -293,10 +293,16 @@ function get_post( $id ) {
 	return $row ? (object) $row : null;
 }
 function update_meta_cache( $type, $ids ) {
-	return array();
+	$GLOBALS['wpdb']->get_results( 'SELECT 1 /* FROM wp_postmeta */' );
+	if ( $GLOBALS['wpdb']->last_error ) {
+		$GLOBALS['no_meta'] = array_fill_keys( $ids, true ); // WordPress remembers "nothing" for them.
+	}
+}
+function wp_cache_delete( $id, $group ) {
+	unset( $GLOBALS['no_meta'][ $id ] );
 }
 function get_post_meta( $id, $key = '', $single = false ) {
-	$all = isset( $GLOBALS['meta'][ $id ] ) ? $GLOBALS['meta'][ $id ] : array();
+	$all = isset( $GLOBALS['no_meta'][ $id ] ) ? array() : ( isset( $GLOBALS['meta'][ $id ] ) ? $GLOBALS['meta'][ $id ] : array() );
 	return '' === $key ? array_map( static function ( $v ) { return array( maybe_serialize( $v ) ); }, $all ) : ( isset( $all[ $key ] ) ? $all[ $key ] : '' );
 }
 function maybe_serialize( $v ) {
@@ -414,6 +420,7 @@ class WPDB_On_SQLite {
 	public $old_table  = false;
 	public $show_errors = false; // WP_DEBUG and WP_DEBUG_DISPLAY.
 	public $suppress_errors = false;
+	public $fail       = array(); // Part of a query => 'error' or 'empty'. INSERT => number of rows until PHP is killed.
 	private $db;
 	public function __construct() {
 		$this->db = new PDO( 'sqlite::memory:' );
@@ -453,6 +460,12 @@ class WPDB_On_SQLite {
 	}
 	private function run( $sql ) {
 		$this->last_error = '';
+		foreach ( $this->fail as $part => $how ) {
+			if ( false !== strpos( $sql, $part ) ) {
+				$this->last_error = 'error' === $how ? 'MySQL server has gone away' : '';
+				return false;
+			}
+		}
 		if ( preg_match( "/^SHOW TABLES LIKE ('.*')$/", $sql, $m ) ) {
 			$sql = "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE $m[1]";
 		}
@@ -477,7 +490,7 @@ class WPDB_On_SQLite {
 	}
 	public function get_results( $sql, $how = '' ) {
 		$r = $this->run( $sql );
-		return $r ? $r->fetchAll( PDO::FETCH_ASSOC ) : null;
+		return $r ? $r->fetchAll( PDO::FETCH_ASSOC ) : array(); // The real one too: only last_error tells that it failed.
 	}
 	public function get_row( $sql, $how = '' ) {
 		$r = $this->get_results( $sql );
@@ -491,6 +504,9 @@ class WPDB_On_SQLite {
 		return $r ? reset( $r ) : null;
 	}
 	public function insert( $table, $row, $formats ) {
+		if ( isset( $this->fail['INSERT'] ) && 0 === $this->fail['INSERT']-- ) {
+			throw new Exception( 'killed' );
+		}
 		$size = array( 'source' => 32, 'device' => 32, 'status' => 20, 'form_id' => 191, 'form_name' => 191, 'utm_source' => 191, 'utm_medium' => 191, 'utm_campaign' => 191, 'utm_term' => 191, 'utm_content' => 191 );
 		foreach ( $row as $col => $v ) {
 			if ( 'ip' === $col || ! is_string( $v ) ) {

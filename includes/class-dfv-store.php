@@ -292,6 +292,7 @@ class DFV_Store {
 	 */
 	public static function delete( $id ) {
 		global $wpdb;
+		self::before_delete( 'AND id = ' . (int) $id );
 		$ok = $wpdb->delete( DFV_Install::table_name(), array( 'id' => (int) $id ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		return ( false !== $ok );
 	}
@@ -315,7 +316,11 @@ class DFV_Store {
 		$tests = $only_tests ? $wpdb->prepare( 'AND is_spam = %d', self::TEST ) : '';
 		$ids   = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$table} WHERE submitted_at < %s AND submitted_at >= %s {$tests} ORDER BY submitted_at ASC, id ASC LIMIT %d", $before, self::FIRST_DATE, (int) $limit ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 		$ids   = implode( ',', array_filter( array_map( 'intval', (array) $ids ) ) );
-		return '' === $ids ? 0 : (int) $wpdb->query( "DELETE FROM {$table} WHERE id IN ({$ids})" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integers only.
+		if ( '' === $ids ) {
+			return 0;
+		}
+		self::before_delete( "AND id IN ({$ids})" );
+		return (int) $wpdb->query( "DELETE FROM {$table} WHERE id IN ({$ids})" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integers only.
 	}
 
 	/**
@@ -391,17 +396,18 @@ class DFV_Store {
 	}
 
 	/**
-	 * The marks of all entries that the import copied.
+	 * The marks of the entries that the import copied.
 	 *
+	 * @param string $and Only of some submissions: SQL that starts with AND, with its values in it.
 	 * @return array Mark => true.
 	 */
-	public static function legacy_refs() {
+	public static function legacy_refs( $and = '' ) {
 		global $wpdb;
 		$table = DFV_Install::table_name();
 		$out   = array();
 		$last  = 0;
 		do {
-			$rows = (array) $wpdb->get_results( $wpdb->prepare( "SELECT id, fields FROM {$table} WHERE source = 'legacy' AND id > %d ORDER BY id ASC LIMIT 1000", $last ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+			$rows = (array) $wpdb->get_results( "SELECT id, fields FROM {$table} WHERE source = 'legacy' AND id > {$last} {$and} ORDER BY id ASC LIMIT 1000", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 			foreach ( $rows as $row ) {
 				$last   = (int) $row['id'];
 				$fields = json_decode( (string) $row['fields'], true );
@@ -411,6 +417,16 @@ class DFV_Store {
 			}
 		} while ( count( $rows ) === 1000 );
 		return $out;
+	}
+
+	/**
+	 * Before submissions are deleted: the import remembers which old entries they were, so that they never come back.
+	 *
+	 * @param string $and See legacy_refs().
+	 */
+	protected static function before_delete( $and ) {
+		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-import.php'; // Not loaded when WordPress cleans up by itself.
+		DFV_Import::remember( $and );
 	}
 
 	/**
@@ -684,6 +700,7 @@ class DFV_Store {
 
 		if ( ! empty( $args['all'] ) ) {
 			$count = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+			self::before_delete( 'AND 1 = 1' );
 			$wpdb->query( "DELETE FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 			return $count;
 		}
@@ -701,11 +718,11 @@ class DFV_Store {
 			return 0; // No filters => refuse.
 		}
 
-		$sql = "DELETE FROM {$table} {$where_sql}";
 		if ( ! empty( $where_args ) ) {
-			$sql = $wpdb->prepare( $sql, $where_args ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			$where_sql = $wpdb->prepare( $where_sql, $where_args ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 		}
-		$deleted = $wpdb->query( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+		self::before_delete( "AND id IN ( SELECT id FROM {$table} {$where_sql} )" );
+		$deleted = $wpdb->query( "DELETE FROM {$table} {$where_sql}" ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
 		return ( false === $deleted ) ? 0 : (int) $deleted;
 	}
 

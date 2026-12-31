@@ -105,7 +105,11 @@ class DFV_Onboarding {
 	public static function offer_text( array $src ) {
 		/* translators: %s: number of enquiries. */
 		$text = sprintf( _n( 'The old plugin for Divi forms has %s enquiry.', 'The old plugin for Divi forms has %s enquiries.', $src['count'], 'form-vault' ), number_format_i18n( $src['count'] ) );
-		$text .= ' ' . __( 'They can be copied into Form Vault, with their date and fields. Nothing is taken away from the old plugin. Pressing again never makes doubles, and never brings back what you deleted in Form Vault.', 'form-vault' );
+		$text .= ' ' . __( 'They can be copied into Form Vault, with their date and fields. Nothing is taken away from the old plugin.', 'form-vault' );
+		$text .= ' ' . ( DFV_Import::state()['unsure']
+			? __( 'Pressing again never makes doubles. But leads that were deleted in Form Vault before the update to version 2 can come back.', 'form-vault' )
+			: __( 'Pressing again never makes doubles, and never brings back what you deleted in Form Vault.', 'form-vault' ) );
+		$text .= ' ' . __( 'Somebody asked to be erased? Delete their enquiry in the old plugin first.', 'form-vault' );
 		if ( DFV_Import::legacy_plugin_file() ) {
 			$text .= ' ' . __( 'When all of them are copied, the old plugin is switched off, so that a new enquiry is not saved twice. You can switch it on again.', 'form-vault' );
 		}
@@ -120,7 +124,7 @@ class DFV_Onboarding {
 	 */
 	public static function result_text( array $state ) {
 		/* translators: 1: number that are in Form Vault, 2: number in the old plugin. */
-		$text = sprintf( __( '%1$s of %2$s old enquiries are in Form Vault.', 'form-vault' ), number_format_i18n( DFV_Import::there( $state ) ), number_format_i18n( $state['total'] ) );
+		$text = sprintf( __( '%1$s of %2$s old enquiries are in Form Vault.', 'form-vault' ), number_format_i18n( DFV_Import::there( $state ) ), number_format_i18n( $state['total'] + DFV_Import::late( $state ) ) );
 		if ( $state['gone'] ) {
 			/* translators: %s: number of enquiries. */
 			$text .= ' ' . sprintf( __( 'Deleted in Form Vault, so not copied again: %s.', 'form-vault' ), number_format_i18n( $state['gone'] ) );
@@ -132,6 +136,10 @@ class DFV_Onboarding {
 		if ( $state['failed'] ) {
 			/* translators: %s: number of enquiries. */
 			$text .= ' ' . sprintf( __( '%s not copied, because the database refused them. Please press the button again under Settings > Data & Privacy.', 'form-vault' ), number_format_i18n( $state['failed'] ) );
+		}
+		if ( DFV_Import::late( $state ) ) {
+			/* translators: %s: number of enquiries. */
+			$text .= ' ' . sprintf( __( '%s came during the import. Please press the button again under Settings > Data & Privacy.', 'form-vault' ), number_format_i18n( DFV_Import::late( $state ) ) );
 		}
 		return $text;
 	}
