@@ -81,6 +81,15 @@ Again for 2.0.0, with version 1.9.1 of the old plugin (its enquiries are the pos
 - [ ] The offer says what to do first when somebody asked to be erased.
 - [ ] With enquiries older than "Keep enquiries for": the notice names their number and a date in 30 days.
 
+From "Advanced CF7 DB" (2.2.0):
+
+- [ ] The notice names that plugin and the right number. Nothing is copied before the click.
+- [ ] Two or three leads compared with the old plugin AND with their emails: date and time, fields, form, "&" in a text.
+      Take one from the first year and one from the last month, because old versions saved the time in another way.
+- [ ] A lead with a file: the address opens the file.
+- [ ] Old enquiries and new ones of the same form stand under one form in the filter.
+- [ ] With both old plugins on one site: one click copies both, and the numbers are the sum.
+
 ## 4. Attribution
 
 - [ ] Visit `/?utm_source=google&utm_medium=cpc&utm_campaign=qa` -> browse 2 pages -> submit:

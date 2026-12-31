@@ -4,7 +4,7 @@ Tags: contact form, leads, contact form 7, divi, ga4
 Requires at least: 5.8
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.1.0
+Stable tag: 2.2.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -36,10 +36,20 @@ Ground rules:
   WordPress. Leads are kept for 5 years. You can choose 1 to 10 years, or "Keep
   until I delete them".
 
-Works on any site with Divi or Contact Form 7. If the site previously used the "Divi Contact Form DB"
-plugin, its enquiries can be copied into Form Vault with one button.
+Works on any site with Divi or Contact Form 7. If the site previously used the plugin
+"Divi Contact Form DB" or "Advanced CF7 DB", its enquiries can be copied into
+Form Vault with one button.
 
 == Changelog ==
+
+= 2.2.0 =
+* New: copies the enquiries of the old plugin "Advanced CF7 DB" too, with their
+  date and fields, after a click. A site with two old plugins needs one click for
+  both. Nothing is deleted in the old plugin. Files that visitors sent are not
+  copied, only the address of each file.
+* Changed: the import says the name of each old plugin and how many enquiries it
+  has.
+* For developers: another plugin can have Form Vault inside, see README.md.
 
 = 2.1.0 =
 * New design, the same as GuardNgin. The menu is now Enquiries, Numbers and

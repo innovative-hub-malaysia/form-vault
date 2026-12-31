@@ -4,8 +4,8 @@ An IH-owned, reusable WordPress plugin that keeps a copy of every enquiry sent
 through a **contact form (Divi, Contact Form 7)** in the WP backend as an
 **attributed lead** (UTM / source / landing page / submit page / device), gives
 sales a backend list + analytics view, and pushes a GA4 `generate_lead` event.
-It can import the history of the abandoned "Divi Contact Form DB" plugin with
-one click.
+It can import the history of the old plugins "Divi Contact Form DB" and
+"Advanced CF7 DB" with one click.
 
 **We do not build the form.** Divi and Contact Form 7 keep owning rendering,
 validation, and the notification email. This plugin only records what was
@@ -29,7 +29,7 @@ and constants keep their old names (`dfv_`), see the comment in `form-vault.php`
 | Second copies | "Divi Contact Form DB" saved many enquiries twice. The second row stays in the table with the note `_double` and is not shown or counted. It is deleted together with the first one |
 | GA4 | `generate_lead` with the shared IH schema (`lead_source`, `method`, page/form/utm/device) |
 | Personal data | WordPress tools "Export Personal Data" and "Erase Personal Data"; leads are deleted after 5 years, or after the time that is set (1 to 10 years, or never) |
-| Import | Finds the enquiries of the old "Divi Contact Form DB" and copies them after a click, 200 per page load, never twice; the old data stays untouched |
+| Import | Finds the enquiries of the old "Divi Contact Form DB" and "Advanced CF7 DB" and copies them after a click, 200 per page load, never twice; the old data stays untouched. See "Import from Advanced CF7 DB" |
 
 ## Install / first run
 
@@ -39,8 +39,8 @@ and constants keep their old names (`dfv_`), see the comment in `form-vault.php`
 2. It needs Divi (theme or builder plugin) or Contact Form 7. With neither, the
    plugin loads safely (admin + data available) and says "No supported form
    found".
-3. On a site running the old "Divi Contact Form DB": a notice offers to copy its
-   enquiries. Nothing starts without a click. The page goes on by itself and says
+3. On a site with the old "Divi Contact Form DB" or "Advanced CF7 DB": a notice
+   offers to copy their enquiries. Nothing starts without a click. The page goes on by itself and says
    at the end "655 of 655". Then it deactivates the old plugin (or tells you to),
    but not when one enquiry could not be copied. Old data is never modified or
    deleted. An enquiry that both plugins saved at the same time is not copied, and
@@ -198,11 +198,14 @@ except `form_vault_import_step()` and the three `form_vault_mark_...()`.
   nothing about a person.
 - `form_vault_has_test( $form_id, $since )` - did a test of this form arrive
   since this Unix time?
-- `form_vault_import_status()` - how far the import from "Divi Contact Form DB"
-  is: `found`, `readable`, `running`, `done`, `complete`, `moved`, `left`.
+- `form_vault_import_status()` - how far the import from the old plugins is:
+  `found`, `plugins` (names of the old plugins that have enquiries here),
+  `readable`, `running`, `done`, `complete`, `moved`, `left`. The numbers are for
+  all old plugins together.
 - `form_vault_import_step()` - copies the next piece and gives the same, with
-  `ok`. The caller checks the rights and the nonce, and switches the old plugin
-  off, only when `complete` is true.
+  `ok`. The caller checks the rights and the nonce, and switches the old plugins
+  off, only when `complete` is true. A caller that names the old plugin to a
+  person takes the names from `plugins`: since 2.2.0 there can be two.
 - `form_vault_mark_unsent( $times, $id = 0 )` - the email of the leads that were
   saved in these seconds (Unix time), or of the one with this number, did not go
   out. Returns how many, each enquiry once.
@@ -218,10 +221,51 @@ beginning. So after this action, look at `unsent` and the periods again.
 
 ## Inside another plugin
 
-A plugin that has Form Vault inside writes its own plugin file (`name/name.php`)
-in the option `form_vault_home`. As long as that file is there, deleting the
-single plugin Form Vault never deletes the leads, also with "Delete all data on
-uninstall" on and also while the other plugin is switched off.
+Another plugin can have a copy of this folder inside. It does not need
+`form-vault.php`, `uninstall.php` and `lib/`. It does this:
+
+1. **Start:** `require_once` of `includes/boot.php` in its main file, not later
+   than `plugins_loaded`. When the single plugin Form Vault is switched on too, the
+   first one of the two works and the other one does nothing. Both use the same
+   table and settings.
+2. **Say that it is there:** write its own plugin file (`name/name.php`) in the
+   option `form_vault_home`. As long as that file is there, deleting the single
+   plugin Form Vault never deletes the leads, also with "Delete all data on
+   uninstall" on and also while the other plugin is switched off.
+3. **Switched on and off:** call `DFV_Activator::activate()` and
+   `DFV_Deactivator::deactivate()` (load `includes/class-dfv-activator.php` and
+   `includes/class-dfv-deactivator.php` first). WordPress does not run our own
+   hooks for a file inside another plugin.
+4. **Menu:** the filter `form_vault_menu_parent` gives the slug of its menu, then
+   the three screens stand there. Without it Form Vault has its own menu. The menu
+   of the other plugin must be there before `admin_menu` priority 20.
+5. **Its uninstall** must not delete the table or the options `dfv_...` unless a
+   person clearly asked for it. The leads are data of the client.
+
+Updates come with the other plugin: boot.php does not load ours. Not decided yet,
+because no plugin does this today: what the settings "Automatic updates" and
+"Delete all data on uninstall" do there, and other words for "Settings" and
+"Numbers" in a menu that has its own.
+
+## Import from Advanced CF7 DB
+
+Its code from version 1.3.0 to 2.1.8 was read on 2026-12-31. The two tables are
+`cf7_vdata` (number, time) and `cf7_vdata_entry` (one row for each field).
+
+- **Time.** The field `submit_time` is the time of the website, but up to version
+  1.9.2, together with Contact Form 7 since 5.1, it is GMT by mistake. The column
+  `created` is GMT. When both say the same, it is such an entry and `created` is
+  taken. In all other cases `submit_time` is taken, because for an entry that came
+  from a CSV file `created` is only the time of that import. One case cannot be
+  seen: a database that moved to a server with another time zone can have a
+  shifted `created`. Then entries up to version 1.9.2 can be some hours wrong.
+  Compare two or three with their emails.
+- **Codes of HTML.** Up to version 1.8.7 it saved `&amp;` for `&`. That is turned
+  back, only when it is exactly what that plugin makes.
+- **Files** stay in `uploads/advanced-cf7-upload`. The lead has the address, so
+  keep that folder.
+- The form has the name of today. A form that is deleted is called "Form 12".
+- An enquiry with only empty fields is not copied, and the page says how many.
 
 ## What is known about the email
 
