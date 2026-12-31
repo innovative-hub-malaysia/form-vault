@@ -288,6 +288,7 @@ class DFV_Admin_Analytics {
 			.dfv-bar .t{flex:0 0 40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 			.dfv-bar .b{background:#2271b1;height:14px;border-radius:3px;min-width:2px}
 			.dfv-bar .c{font-variant-numeric:tabular-nums;color:#1d2327;white-space:nowrap;min-width:20px;text-align:right}
+			.dfv-bar .c,.dfv-bar .pc{flex:none}
 			.dfv-bar .pc{color:#646970;font-variant-numeric:tabular-nums;min-width:34px}
 			.dfv-trend{display:flex;align-items:flex-end;gap:2px;height:90px;margin-top:8px;border-bottom:1px solid #e0e0e0;padding-bottom:1px}
 			.dfv-trend span{flex:1;background:#2271b1;border-radius:2px 2px 0 0;min-height:2px;position:relative}
@@ -297,6 +298,7 @@ class DFV_Admin_Analytics {
 			.dfv-trend span.dfv-zero:hover{background:#c3c4c7}
 			.dfv-trend span::after{content:attr(data-tip);position:absolute;left:50%;bottom:100%;transform:translate(-50%,-6px);background:#1d2327;color:#fff;font-size:11px;line-height:1;padding:5px 7px;border-radius:3px;white-space:nowrap;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .1s;z-index:5}
 			.dfv-trend span:hover::after{opacity:1;visibility:visible}
+			.dfv-trend span:nth-last-child(-n+6)::after{left:auto;right:0;transform:translate(0,-6px)}
 			.dfv-axis{display:flex;justify-content:space-between;color:#8c8f94;font-size:11px;margin-top:4px;font-variant-numeric:tabular-nums}
 			.dfv-attn{border-left:4px solid #b23b2e}
 			.dfv-allclear{color:#2f7d5b;margin:6px 0 16px}

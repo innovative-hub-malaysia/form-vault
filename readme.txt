@@ -63,6 +63,7 @@ plugin, existing submissions can be imported in one click on first activation.
   backslash before it. Leads from before this version stay as they are.
 * Fix: Excel shows names in Chinese and other languages in the CSV export.
 * Fix: wp-admin says so when the table with the submissions is missing.
+* Fix: the page of one lead fits on a phone.
 * Fix: search now finds text in Chinese and other languages.
 * Security: a visitor could write a text that became a formula in the CSV
   export. The import of old submissions no longer builds PHP objects from

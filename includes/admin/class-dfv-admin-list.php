@@ -195,9 +195,11 @@ class DFV_Admin_List {
 		echo '<a href="' . esc_url( $delete_url ) . '" class="button button-link-delete" onclick="return confirm(' . esc_js( wp_json_encode( __( 'Delete this submission permanently?', 'form-vault' ) ) ) . ');">' . esc_html__( 'Delete', 'form-vault' ) . '</a>';
 		echo '</p>';
 
+		echo '<style>.widefat.dfv-lead td{overflow-wrap:anywhere}@media (max-width:600px){.widefat.dfv-lead th{width:30%!important}}</style>'; // A long address must not make the page wider than a phone.
+
 		// --- The form fields. ----------------------------------------------.
 		echo '<h2>' . esc_html__( 'Form fields', 'form-vault' ) . '</h2>';
-		echo '<table class="widefat striped" style="max-width:760px"><tbody>';
+		echo '<table class="widefat striped dfv-lead" style="max-width:760px"><tbody>';
 		$internal = array();
 		$mail     = isset( $row['fields']['_mail'] ) ? self::mail_label( $row['fields']['_mail'] ) : '';
 		unset( $row['fields']['_mail'] );
@@ -214,7 +216,7 @@ class DFV_Admin_List {
 
 		// --- Context + attribution. ----------------------------------------.
 		echo '<h2>' . esc_html__( 'Lead context', 'form-vault' ) . '</h2>';
-		echo '<table class="widefat striped" style="max-width:760px"><tbody>';
+		echo '<table class="widefat striped dfv-lead" style="max-width:760px"><tbody>';
 		$meta = array(
 			__( 'Submitted', 'form-vault' )       => DFV_Store::local_time( $row['submitted_at'], 'Y-m-d H:i:s' ) . ' (' . $row['submitted_at'] . ' GMT)',
 			__( 'Status', 'form-vault' )          => $row['status'] . ' / ' . self::kind_label( $row['is_spam'] ),
