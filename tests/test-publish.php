@@ -94,29 +94,9 @@ same( 'the new one first', array( 'release create form-vault', 'release create d
 $r = $publish();
 same( 'again: nothing changes', array( '', $all, array() ), array( $r[0] ? $r[1] : '', $there(), $log() ) );
 
-// Without the signature of the old zip, as 2.2.0.
-$old = glob( "$box/github/form-vault/assets/divi-*.sig" )[0];
-unlink( $old );
-$r = $publish();
-same( 'a Release without the signature of the old zip gets it', array( '', true, array( 'release upload form-vault' ) ), array( $r[0] ? $r[1] : '', $signed(), $log() ) );
-// A Release from before the signatures, as 2.0.0: it gets them for the zips that are there. A build from before 2.3.0 has
-// other times in it, so the signature of a new build would be wrong.
-$sig = glob( "$box/github/form-vault/assets/form-*.sig" )[0];
-foreach ( array( 'form-vault', 'divi-form-vault' ) as $slug ) {
-	$zip = glob( "$box/github/$slug/assets/$slug-*.zip" )[0];
-	$was = md5_file( $zip );
-	$sh( 'rm -rf again && mkdir again && cd again && unzip -q ' . escapeshellarg( $zip ) . ' && touch ' . "$slug/readme.txt" . ' && rm ' . escapeshellarg( $zip ) . ' && zip -qrX ' . escapeshellarg( $zip ) . " $slug" );
-	same( "$slug: a zip with other times is another one", false, md5_file( $zip ) === $was );
-}
-unlink( $sig );
-unlink( $old );
-$r = $publish();
-same( 'a Release without a signature gets both', array( '', true, array( 'release upload form-vault' ) ), array( $r[0] ? $r[1] : '', $signed(), $log() ) );
+$sig       = glob( "$box/github/form-vault/assets/form-*.sig" )[0];
+$old       = glob( "$box/github/form-vault/assets/divi-*.sig" )[0];
 $new_draft = json_decode( file_get_contents( "$box/github/form-vault/release.json" ), true );
-file_put_contents( "$box/github/form-vault/release.json", json_encode( array( 'draft' => true ) + $new_draft ) );
-unlink( $sig );
-$r = $publish();
-same( 'a draft without a signature gets it before it is published', array( '', true, $all, array( 'release upload form-vault', 'release edit form-vault' ) ), array( $r[0] ? $r[1] : '', $signed(), $there(), $log() ) );
 // gh sends the files at the same time, and the small ones are there first.
 $zip = glob( "$box/github/form-vault/assets/*.zip" )[0];
 foreach ( array( 'both signatures' => array( $zip ), 'one signature' => array( $zip, $old ), 'the other signature' => array( $zip, $sig ) ) as $name => $gone ) {
@@ -145,6 +125,30 @@ same( 'another computer with other settings of git: the same zips', array( '', $
 $sh( 'cp source/build/form-vault-*.zip other.zip' );
 same( 'bit by bit', md5( $good ), md5_file( "$box/other.zip" ) );
 $sh( 'git -C source config --unset tar.umask; git -C source config --unset core.autocrlf' );
+
+// Without the signature of the old zip, as 2.2.0.
+$old = glob( "$box/github/form-vault/assets/divi-*.sig" )[0];
+unlink( $old );
+$r = $publish();
+same( 'a Release without the signature of the old zip gets it', array( '', true, array( 'release upload form-vault' ) ), array( $r[0] ? $r[1] : '', $signed(), $log() ) );
+// A Release from before the signatures, as 2.0.0: it gets them for the zips that are there. A build from before 2.3.0 has
+// other times in it, so the signature of a new build would be wrong.
+$sig = glob( "$box/github/form-vault/assets/form-*.sig" )[0];
+foreach ( array( 'form-vault', 'divi-form-vault' ) as $slug ) {
+	$zip = glob( "$box/github/$slug/assets/$slug-*.zip" )[0];
+	$was = md5_file( $zip );
+	$sh( 'rm -rf again && mkdir again && cd again && unzip -q ' . escapeshellarg( $zip ) . ' && touch ' . "$slug/readme.txt" . ' && rm ' . escapeshellarg( $zip ) . ' && zip -qrX ' . escapeshellarg( $zip ) . " $slug" );
+	same( "$slug: a zip with other times is another one", false, md5_file( $zip ) === $was );
+}
+unlink( $sig );
+unlink( $old );
+$r = $publish();
+same( 'a Release without a signature gets both', array( '', true, array( 'release upload form-vault' ) ), array( $r[0] ? $r[1] : '', $signed(), $log() ) );
+$new_draft = json_decode( file_get_contents( "$box/github/form-vault/release.json" ), true );
+file_put_contents( "$box/github/form-vault/release.json", json_encode( array( 'draft' => true ) + $new_draft ) );
+unlink( $sig );
+$r = $publish();
+same( 'a draft without a signature gets it before it is published', array( '', true, $all, array( 'release upload form-vault', 'release edit form-vault' ) ), array( $r[0] ? $r[1] : '', $signed(), $there(), $log() ) );
 foreach ( array( $sig, $old ) as $one ) {
 	$good = file_get_contents( $one );
 	file_put_contents( $one, base64_encode( str_repeat( 'x', 64 ) ) );
