@@ -40,6 +40,7 @@ require dirname( __DIR__ ) . '/includes/class-dfv-store.php';
 $fail = 0;
 function ok( $c, $m ) { global $fail; echo ( $c ? 'PASS ' : 'FAIL ' ) . $m . "\n"; if ( ! $c ) { $fail++; } }
 $where = new ReflectionMethod( 'DFV_Store', 'build_where' );
+PHP_VERSION_ID < 80100 && $where->setAccessible( true );
 
 // --- Kuala Lumpur (+08:00, no DST) ------------------------------------------
 ok( DFV_Store::local_day_edge_to_gmt( '2026-09-15', '00:00:00' ) === '2026-09-14 16:00:00', 'KL from-edge -> GMT' );
