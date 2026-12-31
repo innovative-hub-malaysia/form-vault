@@ -682,10 +682,11 @@ class DFV_Import {
 	}
 
 	/**
-	 * The fields of an entry of "Advanced CF7 DB", without what cannot be in Form Vault's own copy of the same enquiry:
+	 * The fields of an entry of "Advanced CF7 DB", without the two things that Form Vault's own copy of the same enquiry has
+	 * in another way. Everything else stays, so a text that is only in the old plugin is never passed over.
 	 *
 	 * - the answer to a captcha or a quiz. Form Vault does not store it, so its copy has no such field at all.
-	 * - the address of a file. Form Vault has the name of the file there.
+	 * - the address of a file. Form Vault has the name there: "plan.txt" for ".../plan2026123102.txt" or ".../plan-2.txt".
 	 *
 	 * @param array $legacy Entry of the old plugin.
 	 * @param array $row    Submission that came in live.
@@ -695,10 +696,22 @@ class DFV_Import {
 		if ( 'cf7' !== $row['source'] || (string) $row['form_id'] !== $legacy['form_id'] ) {
 			return array();
 		}
-		$fields = array_intersect_key( $legacy['fields'], $row['fields'] );
+		$plain  = static function ( $name ) {
+			return (string) preg_replace( '/[^\p{L}\p{N}]+/u', '', strtolower( rawurldecode( $name ) ) );
+		};
+		$fields = $legacy['fields'];
 		foreach ( $fields as $key => $value ) {
-			if ( false !== strpos( $value, '/' . self::CF7DB_FILES . '/' ) && ! empty( $row['fields'][ $key ] ) ) {
-				unset( $fields[ $key ] );
+			if ( ! isset( $row['fields'][ $key ] ) ) {
+				if ( preg_match( '/captcha|quiz/', $key ) ) {
+					unset( $fields[ $key ] );
+				}
+			} elseif ( false !== strpos( $value, '/' . self::CF7DB_FILES . '/' ) ) {
+				foreach ( (array) $row['fields'][ $key ] as $file ) {
+					$name = $plain( pathinfo( (string) $file, PATHINFO_FILENAME ) );
+					if ( '' !== $name && 0 === strpos( $plain( wp_basename( $value ) ), $name ) ) {
+						unset( $fields[ $key ] );
+					}
+				}
 			}
 		}
 		return $fields;

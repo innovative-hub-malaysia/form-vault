@@ -273,7 +273,9 @@ Its code from version 1.3.0 to 2.1.8 was read on 2026-12-31. The two tables are
   keep that folder. Form Vault keeps no files: when the old plugin is off, a new
   file is only in the email.
 - **Both plugins on at the same time:** the same enquiry is not copied. The answer
-  to a captcha and the address of a file do not count for this.
+  to a captcha or quiz (a field with that word in its name) does not count for
+  this, and the name of a file is enough. Any other text that only the old plugin
+  has makes it an enquiry of its own.
 - The IP address is copied when the setting for it is on.
 - The form has the name of today. A form that is deleted is called "Form 12".
 - An enquiry with only empty fields is not copied, and the page says how many.

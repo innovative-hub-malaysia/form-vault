@@ -633,23 +633,29 @@ group( 'Import from Advanced CF7 DB: a real form while both plugins were on', st
 	cf7db_tables();
 	$now  = gmdate( 'Y-m-d H:i:s' );
 	$url  = 'https://www.example.com/wp-content/uploads/advanced-cf7-upload/';
-	$form = new WPCF7_ContactForm( array( 'text*' => 'your-name', 'file' => 'cv', 'captchar' => 'pic', 'quiz' => 'sum', 'checkbox' => 'topic' ) );
-	$post = array( 'your-name' => 'Ann', 'cv' => 'a fingerprint', 'pic' => 'XK4P', 'sum' => '7', 'topic' => array( 'Price', 'Visit' ) );
-	visitor( 'mail_sent', $post, array( 'form' => $form, 'files' => array( 'cv' => array( '/var/www/uploads/wpcf7_uploads/0123/my cv.pdf' ) ) ) );
-	cf7db_entry( 1, array( 'cv' => $url . 'my-cv2026123108.pdf' ) + $post, $now );
+	$form = new WPCF7_ContactForm( array( 'text*' => 'your-name', 'file' => 'cv', 'captchar' => 'captcha-170', 'quiz' => 'quiz-7', 'checkbox' => 'topic' ) );
+	$post = array( 'your-name' => 'Ann', 'cv' => 'a fingerprint', 'captcha-170' => 'XK4P', 'quiz-7' => '7', 'topic' => array( 'Price', 'Visit' ) );
+	$file = static function ( $name ) { return array( 'files' => array( 'cv' => array( "/var/www/uploads/wpcf7_uploads/0123/$name" ) ) ); };
+	visitor( 'mail_sent', $post, array( 'form' => $form ) + $file( 'My-cv 名.pdf' ) );
+	cf7db_entry( 1, array( 'cv' => $url . 'My-cv-名2026123108.pdf' ) + $post, $now );
 	press();
 	same( 'with a file and a captcha: not there twice', array( 'cf7' ), array_column( rows(), 'source' ) );
-	cf7db_entry( 2, array( 'your-name' => 'Ben', 'cv' => $url . 'my-cv2026123109.pdf' ) + $post, $now );
-	cf7db_entry( 3, array( 'cv' => $url . 'my-cv2026123108.pdf' ) + $post, $now, array( 'form' => 13 ) );
-	press();
-	same( 'another person, and another form: there', array( 'cf7', 'legacy', 'legacy' ), array_column( rows(), 'source' ) );
-	cf7db_entry( 4, array( 'cv' => $url . 'only.pdf', 'pic' => 'XK4P' ), $now );
-	press();
-	same( 'only a file and nothing to compare: there', 4, count( rows() ) );
+	$there = static function ( $what, $fields, $more = array() ) use ( $now, $post, $url ) {
+		static $id = 10;
+		$n = count( rows() );
+		cf7db_entry( ++$id, $fields + array( 'cv' => $url . 'my-cv-名-2.pdf' ) + $post, $now, $more );
+		press();
+		same( "$what: there", $n + 1, count( rows() ) );
+	};
+	$there( 'another person', array( 'your-name' => 'Ben' ) );
+	$there( 'another form', array(), array( 'form' => 13 ) );
+	$there( 'another file', array( 'cv' => $url . 'passport2026123108.pdf' ) );
+	$there( 'a text that only the old plugin has', array( 'cf-branch' => 'Penang' ) );
+	$there( 'only a file and nothing to compare', array( 'your-name' => '', 'topic' => '' ) );
 	visitor( 'mail_sent', array( 'your-name' => 'Eve', 'cv' => '' ) + $post, array( 'form' => $form ) );
-	cf7db_entry( 5, array( 'your-name' => 'Eve', 'cv' => $url . 'lost.pdf' ) + $post, $now );
-	press();
-	same( 'the file is only in the old one: there', array( 'cf7', 'legacy', 'legacy', 'legacy', 'cf7', 'legacy' ), array_column( rows(), 'source' ) );
+	$there( 'the file is only in the old one', array( 'your-name' => 'Eve' ) );
+	visitor( 'mail_sent', array( 'your-name' => 'Tim' ) + $post, array( 'form' => $form ) + $file( '???.pdf' ) );
+	$there( 'the name of the file cannot be compared', array( 'your-name' => 'Tim' ) );
 } );
 
 group( 'Import from Advanced CF7 DB: what a visitor cannot do', static function () {
