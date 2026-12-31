@@ -14,6 +14,12 @@
 # GitHub sends the old address of a renamed repository to the new one. Both
 # would switch the plugin off on every old website.
 #
+# The TAG in the old repository is not the commit of the source code. When GitHub does not
+# answer the question for the latest release, 1.2.0 installs the source archive of the latest
+# tag, and the source code has only form-vault.php. So that tag gets a commit of its own with
+# exactly the files of the old zip. The commit is on no branch, and building it again from the
+# same source gives the same commit. No branch of the old repository is touched.
+#
 # `git archive` guarantees only committed files ship and honours the
 # export-ignore rules in .gitattributes.
 #
@@ -63,6 +69,25 @@ for SLUG in "$NEW" "$OLD"; do
   echo "built $ZIP ($(du -h "$ZIP" | cut -f1))"
 done
 
+# The commit for the tag in the old repository, see above.
+OLD_COMMIT=$(
+  SOURCE=$(git rev-parse HEAD)
+  GIT_DIR=$(git rev-parse --absolute-git-dir)
+  GIT_WORK_TREE="$TMP/$OLD"
+  GIT_INDEX_FILE="$TMP/index"
+  GIT_AUTHOR_NAME=$(git show -s --format=%an HEAD)
+  GIT_AUTHOR_EMAIL=$(git show -s --format=%ae HEAD)
+  GIT_AUTHOR_DATE=$(git show -s --format=%aI HEAD)
+  GIT_COMMITTER_NAME=$GIT_AUTHOR_NAME
+  GIT_COMMITTER_EMAIL=$GIT_AUTHOR_EMAIL
+  GIT_COMMITTER_DATE=$GIT_AUTHOR_DATE
+  export GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_AUTHOR_DATE GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL GIT_COMMITTER_DATE
+  cd "$TMP/$OLD"
+  git ls-files --others -z | git -c core.autocrlf=false update-index -z --add --stdin
+  git commit-tree "$(git write-tree)" -m "Form Vault $VERSION for the folder $OLD, built from $SOURCE"
+)
+echo "tag for $OLD: $OLD_COMMIT"
+
 if [ "$MODE" = "--publish" ]; then
   TAG="v$VERSION"
   # Both repositories must be there under their own name before anything is published. A renamed one answers with its new name.
@@ -72,8 +97,10 @@ if [ "$MODE" = "--publish" ]; then
   done
   git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || git tag -a "$TAG" -m "$TAG"
   NOTES=$(awk -v v="= $VERSION =" '$0==v {f=1; next} /^= [0-9]/ {if(f) exit} f' readme.txt)
+  git push "https://github.com/$OWNER/$NEW.git" HEAD "$TAG"
+  # Only the tag. Without force: a tag that is there with other files stops everything here, before the Release.
+  git push "https://github.com/$OWNER/$OLD.git" "$OLD_COMMIT:refs/tags/$TAG"
   for SLUG in "$NEW" "$OLD"; do
-    git push "https://github.com/$OWNER/$SLUG.git" HEAD "$TAG"
     gh release create "$TAG" "$OUT/$SLUG-$VERSION.zip" --repo "$OWNER/$SLUG" --verify-tag --title "$TAG" --notes "${NOTES:-$TAG}"
     echo "published $TAG in $SLUG"
   done

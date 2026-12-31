@@ -51,8 +51,8 @@ plugin, existing submissions can be imported in one click on first activation.
   as "Test", is not counted and is deleted after 30 days. "Mark genuine" keeps it.
 * New: leads are kept for 5 years. Under Settings > Data & Privacy you can
   choose 1 to 10 years, or "Keep until I delete them", and you see how many leads
-  are older. On a site that has leads already nothing is deleted in the first 30
-  days, and a notice says how many leads will go and when.
+  are older. Nothing is deleted in the first 30 days, or in the 30 days after you
+  choose a shorter time, and a notice says how many leads will go and when.
 * New: works with "Export Personal Data" and "Erase Personal Data" of WordPress.
 * New: the functions form_vault_status() and form_vault_has_test() for other
   plugins.

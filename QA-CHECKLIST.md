@@ -37,6 +37,8 @@ matrix. On a new client site: staging / behind a fresh backup - never live.
 
 - [ ] Update 1.2.0 to 2.0.0 through the Plugins screen: still active, folder still `divi-form-vault`,
       same number of leads, same settings, GA4 for Contact Form 7 is off.
+- [ ] After publishing: the source archive of the tag in `divi-form-vault` (GitHub > Tags > zip) has
+      `divi-form-vault.php` at the top and no `form-vault.php`.
 - [ ] The next update after 2.0.0 is offered from the repository `divi-form-vault`.
 - [ ] Move to the new folder with the steps in README.md: notice shows, no fatal, same number of leads after each step.
 - [ ] With "Delete all data on uninstall" ON: deleting the old one keeps all leads.
@@ -112,6 +114,9 @@ matrix. On a new client site: staging / behind a fresh backup - never live.
 - [ ] Site updated from 1.x with leads older than 5 years: notice on the dashboard with number, date, export and
       setting; `wp cron event run dfv_cleanup` deletes no lead in the first 30 days.
 - [ ] "Keep until I delete them": the notice is gone and nothing is deleted.
+- [ ] A shorter time: the page and the notice say a date 30 days from now. A longer time: no new date.
+- [ ] Erase Personal Data for a user of the website: submissions without that address in a field stay, and the result
+      lists them.
 - [ ] Tools > Export Personal Data and Erase Personal Data find the leads of one email address, and no others.
 
 ## 10. Reusability / polish

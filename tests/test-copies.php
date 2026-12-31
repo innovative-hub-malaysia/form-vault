@@ -35,13 +35,14 @@ put_copy( $dir, 'divi-form-vault' );
 put_copy( $dir1, 'form-vault' );
 exec( 'git -C ' . escapeshellarg( dirname( __DIR__ ) ) . ' archive --format=tar --prefix=divi-form-vault/ 3a40977 | tar -x -C ' . escapeshellarg( $dir1 ), $x, $code );
 same( 'version 1.2.0 is in the history of git', true, is_file( "$dir1/$old" ) );
-$twice = 'You can switch off the one in the folder divi-form-vault and then delete it.';
+$twice = 'Switch off the one in the folder divi-form-vault.';
 
 foreach ( array( 'both 2.0.0' => $dir, 'old one is 1.2.0' => $dir1 ) as $name => $d ) {
 	foreach ( array( array( $old, $new ), array( $new, $old ) ) as $order ) {
 		$r = site( $d, array( 'active' => $order ) );
 		same( "$name, $order[0] first: it works, alone", $order[0], $r['works'] );
 		same( "$name, $order[0] first: wp-admin says it once", 1, substr_count( (string) $r['notice'], $twice ) );
+		same( "$name, $order[0] first: update an old version first, delete at the end", $dir === $d ? 0 : 1, preg_match( '/1\. Update .*2\. Switch off .*3\. .*4\. Delete .*1\.2\.0/s', (string) $r['notice'] ) );
 		if ( $dir === $d || $new === $order[0] ) {
 			same( "$name, $order[0] first: one set of hooks, timer, functions", array( 1, true, '2.0.0' ), array( $r['saves'], $r['timer'], $r['status'] ) );
 		}
@@ -62,6 +63,10 @@ foreach ( array( 'both 2.0.0' => $dir, 'old one is 1.2.0' => $dir1 ) as $name =>
 
 $r = site( $dir, array( 'active' => array(), 'delete' => $old, 'purge' => true ) );
 same( 'none is active, old one deleted: the leads stay', array( 1, true ), array( $r['leads'], $r['settings'] ) );
+rename( "$dir/form-vault/form-vault.php", "$dir/form-vault/x" );
+$r = site( $dir, array( 'active' => array(), 'delete' => $old, 'purge' => true ) );
+same( 'the folder form-vault is there, half uploaded: the leads stay', array( 1, true ), array( $r['leads'], $r['settings'] ) );
+rename( "$dir/form-vault/x", "$dir/form-vault/form-vault.php" );
 $r = site( $dir, array( 'active' => array( $old, $new ), 'deactivate' => $new ) );
 same( 'switching off the idle one does not stop the timer', true, $r['timer'] );
 
@@ -72,6 +77,17 @@ $r = site( $dir, array( 'active' => array(), 'delete' => $new, 'purge' => true )
 same( 'the last one deleted, delete all data on: a person wanted that', array( 'gone', false ), array( $r['leads'], $r['settings'] ) );
 $r = site( $dir, array( 'active' => array(), 'delete' => $new, 'deleted_before' => 'another/another.php', 'purge' => true ) );
 same( 'the same, together with another plugin', array( 'gone', false ), array( $r['leads'], $r['settings'] ) );
+
+// GitHub does not answer the question for the latest release: no update then. The source archive of a tag or a branch
+// has another main file than an old website.
+put_copy( $dir, 'divi-form-vault' );
+foreach ( array( 'divi-form-vault', 'form-vault' ) as $slug ) {
+	$want = array( 'release' => "https://github.com/innovative-hub-malaysia/$slug/releases/download/v9.0.0/$slug-9.0.0.zip", 'no asset' => '', 'only tags' => '', 'only branch' => '' );
+	foreach ( $want as $github => $package ) {
+		same( "$slug, GitHub: $github", $package, site( $dir, array( 'active' => array( "$slug/$slug.php" ), 'github' => $github ) )['update'][0][5] );
+	}
+}
+same( 'version 1.2.0 does take the archive of the tag', 'https://api.github.com/repos/innovative-hub-malaysia/divi-form-vault/zipball/v9.0.0', site( $dir1, array( 'active' => array( $old ), 'github' => 'only tags' ) )['update'][0][5] );
 
 // A folder with another name keeps the updates of its main file.
 rename( "$dir1/divi-form-vault", "$dir1/away" );

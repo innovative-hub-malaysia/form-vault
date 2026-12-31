@@ -15,6 +15,9 @@
  * switches a plugin off when its main file is gone after an update. So such a
  * website stays with the old repository until a person moves it.
  *
+ * Only our zip of the latest Release is ever installed, never the source archive of
+ * a tag or a branch: it has another main file.
+ *
  * Auto-updates are ON by default so every site picks up a Release on its own.
  * Opt out per site with the Updates setting (Settings tab), or hard-disable
  * with DFV_DISABLE_AUTO_UPDATE = true in wp-config.php (wins over the setting).
@@ -65,8 +68,20 @@ class DFV_Updates {
 		// top folder and main file are wrong, so the plugin would be switched off).
 		$api = $checker->getVcsApi();
 		$api->enableReleaseAssets( $source['asset'], $api::REQUIRE_RELEASE_ASSETS );
+		$checker->addFilter( 'vcs_update_detection_strategies', array( __CLASS__, 'only_release' ) );
 
 		add_filter( 'auto_update_plugin', array( __CLASS__, 'auto_update' ), 10, 2 );
+	}
+
+	/**
+	 * When GitHub does not answer the question for the latest release, the library goes on with the latest tag and then
+	 * with the branch, and offers their source archive. No update is better: the next check is a few hours later.
+	 *
+	 * @param array $strategies Name => callback.
+	 * @return array
+	 */
+	public static function only_release( $strategies ) {
+		return array_intersect_key( $strategies, array( \YahnisElsts\PluginUpdateChecker\v5p7\Vcs\Api::STRATEGY_LATEST_RELEASE => true ) );
 	}
 
 	/**

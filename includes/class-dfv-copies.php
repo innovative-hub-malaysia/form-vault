@@ -44,20 +44,32 @@ if ( ! class_exists( 'DFV_Copies', false ) ) :
 		/**
 		 * Every copy that is on the server, active or not.
 		 *
-		 * @param string $except Plugin file (folder/file.php) that does not count.
 		 * @return string[] Plugin files.
 		 */
-		public static function installed( $except = '' ) {
+		public static function installed() {
 			$out = array();
 			foreach ( array( self::MAIN, self::OLD ) as $main ) {
 				foreach ( (array) glob( WP_PLUGIN_DIR . '/*/' . $main ) as $path ) {
-					$file = basename( dirname( $path ) ) . '/' . $main;
-					if ( $file !== $except ) {
-						$out[] = $file;
-					}
+					$out[] = basename( dirname( $path ) ) . '/' . $main;
 				}
 			}
 			return $out;
+		}
+
+		/**
+		 * Does another copy stay when the one in this folder is deleted? The folder form-vault counts also when its
+		 * files are not complete: somebody is just moving the website.
+		 *
+		 * @param string $folder Folder that is deleted.
+		 * @return bool
+		 */
+		public static function another( $folder ) {
+			foreach ( self::installed() as $file ) {
+				if ( dirname( $file ) !== $folder ) {
+					return true;
+				}
+			}
+			return 'form-vault' !== $folder && is_dir( WP_PLUGIN_DIR . '/form-vault' );
 		}
 
 		/**
@@ -104,12 +116,30 @@ if ( ! class_exists( 'DFV_Copies', false ) ) :
 			if ( '' === $spare ) {
 				return;
 			}
-			echo '<div class="notice notice-warning"><p><strong>Form Vault:</strong> ';
-			printf(
+			$head    = get_file_data( WP_PLUGIN_DIR . '/' . $spare, array( 'version' => 'Version' ) );
+			$version = (string) $head['version'];
+			$is_old  = version_compare( $version, '2.0.0', '<' );
+			$folder  = dirname( $spare );
+			$steps   = array(
 				/* translators: %s: folder of the plugin. */
-				esc_html__( 'this plugin is on your website twice, and one is enough. You can switch off the one in the folder %s and then delete it. The other one goes on with the work. Your leads and settings stay.', 'form-vault' ),
-				'<code>' . esc_html( dirname( $spare ) ) . '</code>'
+				sprintf( __( 'Switch off the one in the folder %s.', 'form-vault' ), $folder ),
+				__( 'Look at the list of submissions: all leads are still there.', 'form-vault' ),
+				/* translators: %s: folder of the plugin. */
+				sprintf( __( 'Delete the one in the folder %s, while the other one is switched on.', 'form-vault' ), $folder ),
 			);
+			if ( $is_old ) {
+				/* translators: %s: folder of the plugin. */
+				array_unshift( $steps, sprintf( __( 'Update the one in the folder %s to version 2.0.0 or newer.', 'form-vault' ), $folder ) );
+			}
+			echo '<div class="notice notice-warning"><p><strong>Form Vault:</strong> ';
+			esc_html_e( 'this plugin is on your website twice, and one is enough. Your leads and settings stay when you do it in this order:', 'form-vault' );
+			foreach ( $steps as $i => $step ) {
+				echo '<br>' . (int) ( $i + 1 ) . '. ' . esc_html( $step );
+			}
+			if ( $is_old ) {
+				/* translators: %s: version of the plugin. */
+				echo '<br>' . esc_html( sprintf( __( 'Version %s does not know about the other one. When it is deleted while no newer version is switched on, and "Delete all data on uninstall" is on, all leads are deleted.', 'form-vault' ), $version ) );
+			}
 			echo '</p></div>';
 		}
 
@@ -125,7 +155,7 @@ if ( ! class_exists( 'DFV_Copies', false ) ) :
 		public static function before_uninstall( $plugin ) {
 			remove_filter( 'option_dfv_settings', array( __CLASS__, 'keep_leads' ), PHP_INT_MAX );
 			$file = plugin_basename( $plugin );
-			if ( in_array( basename( $file ), array( self::MAIN, self::OLD ), true ) && self::installed( $file ) ) {
+			if ( in_array( basename( $file ), array( self::MAIN, self::OLD ), true ) && self::another( dirname( $file ) ) ) {
 				add_filter( 'option_dfv_settings', array( __CLASS__, 'keep_leads' ), PHP_INT_MAX );
 			}
 		}

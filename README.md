@@ -66,11 +66,18 @@ gone after an update. So a website with the old main file must go on getting it:
   repository to the new one, and the old websites would take the wrong zip.
 - **One zip per Release.** 1.2.0 takes the first zip of a Release, whatever its
   name is.
+- **The tag in `divi-form-vault` is not the commit of the source code.** When
+  GitHub does not answer the question for the latest Release, 1.2.0 installs the
+  source archive of the latest tag. So `bin/build-release.sh` makes a commit with
+  exactly the files of the old zip, on no branch, and only that commit gets the
+  tag there. **Never push another version tag to `divi-form-vault` by hand.**
+  2.0.0 and newer take only our zip from the latest Release, else nothing.
 
 To ship a version: bump `Version:` + `DFV_VERSION` + `Stable tag` (all three
 must match), add the changelog entry to `readme.txt`, commit, run
 `php tests/run.php`, then `bin/build-release.sh --publish` - it builds both
-zips, tags `vX.Y.Z` and creates one Release in each repository. Every site picks
+zips, pushes the branch and the tag `vX.Y.Z` to `form-vault`, pushes only the tag to
+`divi-form-vault`, and creates one Release in each repository. Every site picks
 it up within ~12 hours.
 
 ## Move a website to the new folder
@@ -79,17 +86,20 @@ A website with the old folder updates itself to 2.0.0 in that folder and works
 on. Moving is not urgent. When you do it, keep this order:
 
 1. Make a backup of the database.
-2. Wait until the old folder has 2.0.0 (Plugins screen).
-3. Upload and activate `form-vault-X.zip`. wp-admin now says that the plugin is
-   there twice. The old one still does the work.
+2. **Update the old folder to 2.0.0 or newer first** (Plugins screen), before the
+   new one is on the website.
+3. Upload `form-vault-X.zip` and activate it. wp-admin now says that the plugin
+   is there twice, with the steps below. The old one still does the work.
 4. Switch off the one in the folder `divi-form-vault`. The new one takes over
    with the same leads and settings.
-5. Look at the list of leads and send one form with `IHTEST`. Then delete the
-   old one.
+5. Look at the list of leads and send one form with `IHTEST`.
+6. Delete the one in the folder `divi-form-vault`, while the new one is switched
+   on.
 
-**Never delete the old one first.** 2.0.0 keeps the leads when another copy is
-there. But 1.2.0 deletes them when "Delete all data on uninstall" is on and no
-2.0.0 is active that stops it.
+**Why the update comes first:** 2.0.0 keeps the leads whenever another copy or
+the folder `form-vault` is there. 1.2.0 does not know about another copy. When
+"Delete all data on uninstall" is on, and 1.2.0 is deleted while no 2.0.0 is
+switched on, 1.2.0 deletes all leads. Nothing in 2.0.0 can stop that.
 
 ## Tests
 
@@ -108,10 +118,13 @@ Data & Privacy.
 
 **How long leads are kept:** 5 years, unless the client chooses 1 to 10 years or
 "Keep until I delete them" under Settings > Data & Privacy. The daily clean-up
-deletes at most 500 leads a day and writes one line with the date and the number,
-shown on the same tab. On a website that has leads already, after the update to
-2.0.0 or after an import, the first deletion waits 30 days, and a notice in
-wp-admin says how many leads will go and when. Form Vault stores no uploaded
+deletes at most 500 rows a day, leads and form tests together, and writes one line
+with the date and the numbers, shown on the same tab. Before the first deletion a
+notice in wp-admin says for 30 days how many leads will go and when. These 30 days
+start on the first page load with 2.0.0, when a person chooses a shorter time,
+when old leads appear (an import, a table from a backup), and when the clean-up
+did not run for more than 3 days (an old backup of the database, the plugin was
+switched off). A longer time needs no wait. Form Vault stores no uploaded
 files, only their names, so there are no files to delete with a lead.
 
 ## Verification status (first site: 2026-07-28)

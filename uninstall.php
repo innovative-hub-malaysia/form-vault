@@ -18,10 +18,8 @@ defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 require_once __DIR__ . '/includes/class-dfv-copies.php';
 // The own folder says which copy this is. WP_UNINSTALL_PLUGIN does not: when several plugins are deleted at once, it
 // stays the name of the first one.
-foreach ( DFV_Copies::installed() as $dfv_copy ) {
-	if ( basename( __DIR__ ) !== dirname( $dfv_copy ) ) {
-		return;
-	}
+if ( DFV_Copies::another( basename( __DIR__ ) ) ) {
+	return;
 }
 
 $dfv_settings     = get_option( 'dfv_settings', array() );
@@ -45,7 +43,7 @@ delete_option( 'dfv_install_error' );
 delete_option( 'dfv_import_state' );
 delete_option( 'dfv_onboarding_pending' );
 delete_option( 'dfv_saving_since' );
-delete_option( 'dfv_delete_from' );
+delete_option( 'dfv_delete_plan' );
 delete_option( 'dfv_cleanup_log' );
 wp_clear_scheduled_hook( 'dfv_cleanup' );
 delete_transient( 'dfv_import_result' );

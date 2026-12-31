@@ -56,4 +56,22 @@ foreach ( array( 'form-vault', 'divi-form-vault' ) as $slug ) {
 	ksort( $code[ $slug ] );
 	$code[ $slug ]['main'] = md5( str_replace( "/$slug/\n", "/X/\n", $main ) );
 }
+
+// Version 1.2.0 takes the source archive of the tag when GitHub does not answer the question for the latest release. So
+// the tag in the old repository is a commit with exactly the files of the old zip. GitHub puts them in a folder like this.
+$commit = preg_match( '/^tag for divi-form-vault: ([0-9a-f]{40})$/m', implode( "\n", $lines ), $m ) ? $m[1] : '';
+$git    = 'git -C ' . escapeshellarg( dirname( __DIR__ ) );
+$box    = ABSPATH . 'github';
+$folder = 'innovative-hub-malaysia-divi-form-vault-' . substr( $commit, 0, 7 );
+mkdir( $box );
+exec( "$git archive --format=tar --prefix=$folder/ $commit | tar -x -C " . escapeshellarg( $box ) );
+exec( 'diff -r ' . escapeshellarg( "$box/$folder" ) . ' ' . escapeshellarg( ABSPATH . 'unpacked-divi-form-vault/divi-form-vault' ) . ' 2>&1', $diff, $differs );
+same( 'tag of the old repository: exactly the files of the zip', array( 0, array() ), array( $differs, $diff ) );
+same( 'it is on no branch', array(), array_filter( explode( "\n", (string) shell_exec( "$git branch -a --contains $commit" ) ) ) );
+same( 'the same commit when it is built again', 1, substr_count( (string) shell_exec( 'bash ' . escapeshellarg( dirname( __DIR__ ) . '/bin/build-release.sh' ) . ' --out ' . escapeshellarg( $out ) ), $commit ?: 'none' ) );
+// 1.2.0 itself gives the folder its right name after the download.
+rename( "$box/$folder", "$box/divi-form-vault" );
+$r = site( $box, array( 'active' => array( 'divi-form-vault/divi-form-vault.php' ) ) );
+same( 'it works in the old folder, with the old lead', array( 'divi-form-vault/divi-form-vault.php', 1, 1 ), array( $r['works'], $r['saves'], $r['leads'] ) );
+
 same( 'one code in both', $code['form-vault'], $code['divi-form-vault'] );

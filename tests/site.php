@@ -22,6 +22,42 @@ function load_textdomain( $domain, $file ) {
 function wp_normalize_path( $p ) {
 	return str_replace( '\\', '/', $p );
 }
+
+/** GitHub, for the update check. $todo['github'] says what works: release, no asset, only tags, only branch. */
+class WP_Error {
+	public $text;
+	public function __construct( $code = '', $text = '' ) {
+		$this->text = $text;
+	}
+}
+function is_wp_error( $r ) {
+	return $r instanceof WP_Error;
+}
+function wp_doing_cron() {
+	return true;
+}
+function wp_remote_retrieve_response_code( $r ) {
+	return $r['response']['code'];
+}
+function wp_remote_retrieve_body( $r ) {
+	return $r['body'];
+}
+function wp_remote_get( $url, $args = array() ) {
+	$is = $GLOBALS['todo']['github'];
+	preg_match( '~^https://api\.github\.com/repos/([\w-]+/([\w-]+))/(.*)$~', $url, $m );
+	$zip  = "https://api.github.com/repos/$m[1]/zipball/";
+	$name = 'no asset' === $is ? 'other.zip' : "$m[2]-9.0.0.zip";
+	$body = null;
+	if ( 'releases/latest' === $m[3] && in_array( $is, array( 'release', 'no asset' ), true ) ) {
+		$body = array( 'tag_name' => 'v9.0.0', 'zipball_url' => $zip . 'v9.0.0', 'created_at' => '2027-01-01T00:00:00Z', 'assets' => array( array( 'name' => $name, 'browser_download_url' => "https://github.com/$m[1]/releases/download/v9.0.0/$name", 'download_count' => 0 ) ) );
+	} elseif ( 'tags' === $m[3] && 'only branch' !== $is ) {
+		$body = array( array( 'name' => 'v1.2.0', 'zipball_url' => $zip . 'v1.2.0' ), array( 'name' => 'v9.0.0', 'zipball_url' => $zip . 'v9.0.0' ) );
+	} elseif ( 'branches/master' === $m[3] ) {
+		$body = array( 'name' => 'master' );
+	}
+	return null === $body ? new WP_Error( 'http_request_failed', 'timed out' ) : array( 'response' => array( 'code' => 200 ), 'body' => json_encode( $body ) );
+}
+
 fresh();
 $todo                                = json_decode( $argv[2], true );
 $GLOBALS['admin']                    = true;
@@ -73,7 +109,9 @@ foreach ( isset( $GLOBALS['hooks']['site_transient_update_plugins'][10] ) ? $GLO
 			PHP_VERSION_ID < 80100 && $p->setAccessible( true );
 			return $p->getValue( $api );
 		};
-		$update[] = array( $read( 'repositoryName' ), $checker->slug, $checker->pluginFile, $read( 'assetFilterRegex' ), $read( 'releaseAssetPreference' ) === $api::REQUIRE_RELEASE_ASSETS );
+		$found    = isset( $todo['github'] ) ? $api->chooseReference( 'master' ) : null;
+		$package  = $found ? $found->downloadUrl : '';
+		$update[] = array( $read( 'repositoryName' ), $checker->slug, $checker->pluginFile, $read( 'assetFilterRegex' ), $read( 'releaseAssetPreference' ) === $api::REQUIRE_RELEASE_ASSETS, $package );
 	}
 }
 $table = $GLOBALS['wpdb']->get_var( 'SELECT COUNT(*) FROM wp_dfv_submissions' );

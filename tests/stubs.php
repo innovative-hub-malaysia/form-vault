@@ -200,6 +200,13 @@ function wp_parse_args( $a, $d ) {
 function wp_parse_url( $u, $part = -1 ) {
 	return parse_url( $u, $part );
 }
+function get_file_data( $file, $headers ) {
+	$text = (string) file_get_contents( $file );
+	foreach ( $headers as $key => $name ) {
+		$headers[ $key ] = preg_match( '/^ \* ' . preg_quote( $name, '/' ) . ':\s*(.*)$/m', $text, $m ) ? trim( $m[1] ) : '';
+	}
+	return $headers;
+}
 function wp_basename( $p ) {
 	return urldecode( basename( str_replace( array( '%2F', '%5C' ), '/', urlencode( $p ) ) ) );
 }
@@ -372,11 +379,23 @@ class WPDB_On_SQLite {
 	public $last_error = '';
 	public $insert_id  = 0;
 	public $old_table  = false;
+	public $show_errors = false; // WP_DEBUG and WP_DEBUG_DISPLAY.
+	public $suppress_errors = false;
 	private $db;
 	public function __construct() {
 		$this->db = new PDO( 'sqlite::memory:' );
 		$this->db->setAttribute( PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION );
 		$this->db->exec( 'CREATE TABLE wp_posts ( ID INTEGER PRIMARY KEY, post_type TEXT )' );
+	}
+	public function suppress_errors( $on = true ) {
+		$was                   = $this->suppress_errors;
+		$this->suppress_errors = (bool) $on;
+		return $was;
+	}
+	private function print_error() {
+		if ( $this->show_errors && ! $this->suppress_errors ) {
+			echo '<div id="error">WordPress database error: ' . $this->last_error . '</div>';
+		}
 	}
 	public function get_charset_collate() {
 		return '';
@@ -454,6 +473,7 @@ class WPDB_On_SQLite {
 			$s->execute( array_values( $row ) );
 		} catch ( PDOException $e ) {
 			$this->last_error = $e->getMessage();
+			$this->print_error();
 			return false;
 		}
 		$this->insert_id = (int) $this->db->lastInsertId();
