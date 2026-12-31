@@ -179,6 +179,22 @@ class DFV_Capture {
 	}
 
 	/**
+	 * Name of a field from its label. The same as sanitize_title(), except when that turns letters into codes: then the
+	 * letters stay ("姓名", not "%e5%a7%93").
+	 *
+	 * @param string $label Label.
+	 * @return string
+	 */
+	public static function label_key( $label ) {
+		$key = sanitize_title( $label );
+		if ( false === strpos( $key, '%' ) ) {
+			return $key;
+		}
+		$key = preg_replace( '/[^\p{L}\p{M}\p{N}_\s-]+/u', '', str_replace( '.', '-', $label ) );
+		return trim( (string) preg_replace( '/[\s-]+/u', '-', (string) $key ), '-' );
+	}
+
+	/**
 	 * Coarse device class from the user agent: desktop / mobile / tablet.
 	 * Deliberately simple - it feeds an analytics breakdown, not billing.
 	 *

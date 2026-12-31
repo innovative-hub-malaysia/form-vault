@@ -75,6 +75,7 @@ Again for 2.0.0, with version 1.9.1 of the old plugin (its enquiries are the pos
 - [ ] Two or three leads compared with the old plugin: date, fields, page.
 - [ ] The old plugin is off after it and still has its enquiries when it is switched on again.
 - [ ] Pressed again: "New now: 0", the same number of leads.
+- [ ] One copied lead deleted, pressed again: it stays away, and the text says so.
 - [ ] With enquiries older than "Keep leads for": the notice names their number and a date in 30 days.
 
 ## 4. Attribution

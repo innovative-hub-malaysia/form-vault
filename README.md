@@ -43,8 +43,10 @@ and constants keep their old names (`dfv_`), see the comment in `form-vault.php`
    but not when one enquiry could not be copied. Old data is never modified or
    deleted. An enquiry that both plugins saved at the same time is not copied, and
    entries in the trash of the old plugin stay there. Pressing again copies only
-   what is missing in Form Vault. That includes a copied lead that somebody
-   deleted there.
+   what was never copied: a lead that somebody deleted in Form Vault stays deleted.
+   For this the option `dfv_import_copied` keeps the numbers of the copied
+   entries, nothing else. When a person asks to be erased, delete the enquiry in
+   the old plugin too.
 4. Configure under **Form Vault > Settings** - two tabs: **Settings**
    (attribution, spam, GA4) and **Data & Privacy** (what is stored, export,
    manual delete tools, legacy import, uninstall behaviour). Defaults are

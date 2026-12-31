@@ -175,6 +175,49 @@ group( 'Import: the table refuses', static function () {
 	same( 'the next press brings it', array( 1, 1 ), array( count( rows() ), preg_match( '/1 of 1/', import_notice() ) ) );
 } );
 
+group( 'Import: what was deleted stays deleted', static function () {
+	for ( $i = 1; $i <= 6; $i++ ) {
+		old_entry( $i, array( 'Name' => "Person $i", 'Email' => "p$i@example.com" ), "2024-03-0$i 09:30:00" );
+	}
+	$now = get_date_from_gmt( gmdate( 'Y-m-d H:i:s' ) );
+	lead( array( 'name' => 'Both', 'email' => 'both@example.com' ) ); // Saved by both plugins.
+	old_entry( 7, array( 'Name' => 'Both', 'Email' => 'both@example.com' ), $now );
+	press();
+	import_notice();
+	$ids = array_column( rows(), 'id' );
+	DFV_Store::delete( $ids[1] );                                                                    // By hand.
+	DFV_Store::delete_by( array( 'date_from' => '2024-03-02', 'date_to' => '2024-03-02' ) );            // A range of days.
+	DFV_Privacy::erase( 'p3@example.com', 1 );                                                         // A person asked for it.
+	DFV_Store::delete_older( '2024-03-04 23:59:59', 1 );                                             // The clean-up.
+	DFV_Privacy::erase( 'both@example.com', 1 );
+	same( 'two are left', 2, count( rows() ) );
+	update_option( 'active_plugins', array( 'sb_divi_contact_form_db/sb_divi_contact_form_db.php' ) );
+	old_entry( 8, array( 'Name' => 'New one' ), '2024-03-08 09:30:00' );
+	press();
+	same( 'pressed again: only the new one comes', array( 'Person 5', 'Person 6', 'New one' ), array_map( static function ( $r ) { return $r['fields']['name']; }, rows() ) );
+	same( 'and it says so', 1, preg_match( '/3 of 8 old enquiries are in Form Vault\. Deleted in Form Vault, so not copied again: 5\. New now: 1\./', import_notice() ) );
+	same( 'nothing is missing, so the old plugin is off', array(), get_option( 'active_plugins' ) );
+	same( 'the memory has only numbers', array( 'cpt:divi_cf_db' => array_fill_keys( range( 1, 8 ), 1 ) ), get_option( 'dfv_import_copied' ) );
+} );
+
+group( 'Import: a website that did it with version 1', static function () {
+	old_entry( 1, array( 'Name' => 'Ann' ) );
+	old_entry( 2, array( 'Name' => 'Bob' ) );
+	foreach ( array( 1 => 'Ann', 2 => 'Bob' ) as $id => $name ) {
+		DFV_Store::insert( array( 'source' => 'legacy', 'fields' => array( 'name' => $name, '_legacy_ref' => "cpt:divi_cf_db:$id" ) ) );
+	}
+	update_option( 'dfv_import_state', array( 'done' => true, 'imported' => 2, 'skipped' => 0 ) );
+	DFV_Onboarding::init(); // The first page of wp-admin after the update.
+	DFV_Store::delete( 1 );
+	DFV_Onboarding::init();
+	press();
+	same( 'one that is deleted after the update stays away', array( 'Bob' ), array_map( static function ( $r ) { return $r['fields']['name']; }, rows() ) );
+	$GLOBALS['wpdb']->query( 'DROP TABLE wp_dfv_submissions' );
+	delete_option( 'dfv_import_copied' );
+	DFV_Onboarding::init();
+	same( 'without the table it learns nothing', false, get_option( 'dfv_import_copied' ) );
+} );
+
 group( 'Import: rights', static function () {
 	old_entry( 1, array( 'Name' => 'Ann' ) );
 	$_REQUEST                = array( '_wpnonce' => 'nonce-dfv_run_import' );

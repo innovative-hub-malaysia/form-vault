@@ -33,6 +33,19 @@ group( 'Names of fields', static function () {
 	same( 'not found by another one', 0, DFV_Store::count( array( 'search' => '王芳' ) ) );
 } );
 
+group( 'Labels of a Divi form', static function () {
+	$divi = new DFV_Source_Divi();
+	$divi->on_submit( array(
+		'a' => array( 'label' => '姓名', 'value' => '张三' ),
+		'b' => array( 'label' => '电话 / Phone No.', 'value' => '1' ),
+		'c' => array( 'label' => '姓名', 'value' => 'again' ),
+		'd' => array( 'label' => 'Your E-mail / Tel. No', 'value' => '2' ),
+		'e' => array( 'label' => '？', 'value' => '3' ),
+	), false, array() );
+	same( 'a Chinese label stays, an English one is as before', array( '姓名' => '张三', '电话-phone-no' => '1', '姓名_c' => 'again', 'your-e-mail-tel-no' => '2', 'e' => '3' ), rows()[0]['fields'] );
+	same( 'the phone list knows the name', true, false !== strpos( ( new DFV_List_Table() )->column_submitted( rows()[0] ), '>张三 again<' ) );
+} );
+
 group( 'Texts that WordPress would refuse', static function () {
 	$_COOKIE['dfv_attr'] = addslashes( json_encode( array( 'l' => array( 's' => 'x' . str_repeat( '中', 120 ) ) ) ) );
 	same( 'a long campaign in Chinese', true, (bool) lead( array( 'a' => 'b' ) ) );

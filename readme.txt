@@ -62,8 +62,11 @@ plugin, its enquiries can be copied into Form Vault with one button.
 * New: on a phone the list shows who sent each lead.
 * Improved: the import from "Divi Contact Form DB" works in pieces and says how
   many of the old enquiries are in Form Vault. An enquiry that both plugins saved
-  is not copied, and one from the trash of the old plugin is not either. Imported
+  is not copied, and one from the trash of the old plugin is not either. A lead
+  that you deleted in Form Vault does not come back when you import again. Imported
   leads that are too old are not deleted in the first 30 days.
+* Fix: the label of a field in a Divi form stays when it is in Chinese or another
+  language. Before, it was saved as a code. Older leads stay as they are.
 * Fix: that import did not find the old plugin in the folder
   sb_divi_contact_form_db and left it on.
 * Fix: a lead could be lost when a text was too long or had a character that

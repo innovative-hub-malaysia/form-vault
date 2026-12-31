@@ -24,7 +24,8 @@
  *
  * Non-negotiables (SPEC 5.1b):
  *   - Idempotent: every imported row carries a `_legacy_ref`; re-running
- *     skips refs that already exist. Never double-imports.
+ *     skips refs that already exist. Never double-imports, and never brings
+ *     back what was deleted here (COPIED_OPTION).
  *   - Read-only on the old data: never deletes or mutates it (reversible).
  *   - Old rows get NO attribution (the old plugin never captured it).
  *
@@ -47,6 +48,12 @@ class DFV_Import {
 	 * Option holding the import state (done flag + last-run counts).
 	 */
 	const STATE_OPTION = 'dfv_import_state';
+
+	/**
+	 * Option: the numbers of the entries that were copied, or that Form Vault had saved itself. Only numbers. One that was
+	 * deleted in Form Vault after that never comes back, for example because a person asked to be erased.
+	 */
+	const COPIED_OPTION = 'dfv_import_copied';
 
 	/** Entries per page load. */
 	const PIECE = 200;
@@ -100,6 +107,7 @@ class DFV_Import {
 			'total'      => 0, // Entries that were looked at.
 			'imported'   => 0,
 			'dup'        => 0, // In Form Vault before.
+			'gone'       => 0, // Copied before and deleted in Form Vault.
 			'unmappable' => 0, // No text in it.
 			'failed'     => 0, // The database refused it.
 			'last_run'   => '',
@@ -208,6 +216,31 @@ class DFV_Import {
 	}
 
 	/**
+	 * A website that imported with an older version: remember those entries, before somebody deletes one.
+	 */
+	public static function remember() {
+		if ( false !== get_option( self::COPIED_OPTION ) || ! DFV_Install::table_exists() ) {
+			return;
+		}
+		$copied = array();
+		foreach ( array_keys( DFV_Store::legacy_refs() ) as $ref ) {
+			$cut = (int) strrpos( $ref, ':' );
+			$copied[ substr( $ref, 0, $cut ) ][ substr( $ref, $cut + 1 ) ] = 1;
+		}
+		update_option( self::COPIED_OPTION, $copied, false );
+	}
+
+	/**
+	 * The entries that were copied.
+	 *
+	 * @return array Name of the source => ( number => 1 ).
+	 */
+	protected static function copied() {
+		$copied = get_option( self::COPIED_OPTION );
+		return is_array( $copied ) ? $copied : array();
+	}
+
+	/**
 	 * One piece. Every entry gets a mark (`_legacy_ref`), and one with a mark that is there already is not copied again.
 	 *
 	 * @param array $src Descriptor.
@@ -228,12 +261,19 @@ class DFV_Import {
 		$have = $rows ? DFV_Store::legacy_refs() : array();
 		$live = $rows ? DFV_Store::live_between( min( array_column( $rows, 'submitted_at' ) ), max( array_column( $rows, 'submitted_at' ) ), self::SAME_TIME ) : array();
 
+		$copied = self::copied();
+		$copied += array( $name => array() );
 		foreach ( $rows as $legacy ) {
 			$ref           = $name . ':' . $legacy['id'];
 			$state['last'] = 'cpt' === $src['type'] ? (int) $legacy['id'] : $state['last'] + 1;
 			$state['total']++;
 			if ( isset( $have[ $ref ] ) || ( $legacy['fields'] && self::saved_live( $legacy, $live ) ) ) {
 				$state['dup']++;
+				$copied[ $name ][ $legacy['id'] ] = 1;
+				continue;
+			}
+			if ( isset( $copied[ $name ][ $legacy['id'] ] ) ) {
+				$state['gone']++;
 				continue;
 			}
 			if ( empty( $legacy['fields'] ) ) {
@@ -276,6 +316,7 @@ class DFV_Import {
 				}
 			} else {
 				$state['imported']++;
+				$copied[ $name ][ $legacy['id'] ] = 1;
 				$new = true;
 			}
 		}
@@ -288,6 +329,7 @@ class DFV_Import {
 			$state['done']     = true;
 			$state['last_run'] = current_time( 'mysql', true );
 		}
+		update_option( self::COPIED_OPTION, $copied, false );
 		update_option( self::STATE_OPTION, $state, false );
 		return $state;
 	}
@@ -300,6 +342,16 @@ class DFV_Import {
 	 */
 	public static function there( array $state ) {
 		return (int) $state['imported'] + (int) $state['dup'];
+	}
+
+	/**
+	 * Is nothing missing? One that was deleted here on purpose is not missing.
+	 *
+	 * @param array $state State.
+	 * @return bool
+	 */
+	public static function complete( array $state ) {
+		return self::there( $state ) + (int) $state['gone'] === (int) $state['total'];
 	}
 
 	/**
@@ -486,7 +538,7 @@ class DFV_Import {
 					$has             = is_array( $field ) && array_key_exists( 'value', $field );
 					$label           = $has ? ( isset( $field['label'] ) && is_scalar( $field['label'] ) ? (string) $field['label'] : '' ) : (string) $key;
 					$value           = $has ? $field['value'] : $field;
-					$name            = DFV_Capture::field_key( self::label_key( $label ), $fields );
+					$name            = DFV_Capture::field_key( DFV_Capture::label_key( $label ), $fields );
 					$fields[ $name ] = is_array( $value ) ? wp_json_encode( $value ) : (string) $value;
 				}
 			}
@@ -529,18 +581,6 @@ class DFV_Import {
 			);
 		}
 		return $rows;
-	}
-
-	/**
-	 * Name of a field from its label, as sanitize_title() makes it for the live leads of Divi, but with the letters of
-	 * other languages.
-	 *
-	 * @param string $label Label.
-	 * @return string
-	 */
-	protected static function label_key( $label ) {
-		$key = preg_replace( '/[^\p{L}\p{M}\p{N}_\s-]+/u', '', str_replace( '.', '-', $label ) );
-		return trim( (string) preg_replace( '/[\s-]+/u', '-', (string) $key ), '-' );
 	}
 
 	/**

@@ -147,7 +147,7 @@ class DFV_Source_Divi implements DFV_Source_Interface {
 					$value = $payload['value'];
 				}
 				if ( ! empty( $payload['label'] ) && is_scalar( $payload['label'] ) ) {
-					$label_key = sanitize_title( (string) $payload['label'] );
+					$label_key = DFV_Capture::label_key( (string) $payload['label'] );
 					if ( '' !== $label_key ) {
 						$key = isset( $fields[ $label_key ] ) ? $label_key . '_' . $field_id : $label_key;
 					}
