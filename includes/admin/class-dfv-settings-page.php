@@ -611,7 +611,7 @@ class DFV_Settings_Page {
 		}
 		if ( $all['count'] ) {
 			/* translators: 1: number of submissions, 2: date. */
-			echo ' ' . esc_html( sprintf( __( 'There are %1$s submissions here. The oldest one is of %2$s.', 'form-vault' ), number_format_i18n( $all['count'] ), DFV_Store::local_time( $all['oldest'], 'Y-m-d' ) ) );
+			echo ' ' . esc_html( sprintf( __( 'Submissions here: %1$s. The oldest one is of %2$s.', 'form-vault' ), number_format_i18n( $all['count'] ), DFV_Store::local_time( $all['oldest'], 'Y-m-d' ) ) );
 		}
 		echo '</p>';
 		echo '<table class="form-table" role="presentation"><tbody>';
@@ -621,7 +621,7 @@ class DFV_Settings_Page {
 			$old = $value && $all['count'] ? DFV_Store::age( $value ) : array( 'count' => 0 );
 			if ( $old['count'] ) {
 				/* translators: 1: time, 2: number of submissions. */
-				$label = sprintf( __( '%1$s (deletes %2$s submissions now)', 'form-vault' ), $label, number_format_i18n( $old['count'] ) );
+				$label = sprintf( __( '%1$s (would delete now: %2$s)', 'form-vault' ), $label, number_format_i18n( $old['count'] ) );
 			}
 			printf( '<option value="%d"%s>%s</option>', (int) $value, selected( $days, $value, false ), esc_html( $label ) );
 		}
