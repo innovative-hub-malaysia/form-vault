@@ -37,6 +37,7 @@ function fresh() {
 	$GLOBALS['transients'] = array();
 	$GLOBALS['meta']    = array();
 	$GLOBALS['locks']   = array();
+	$GLOBALS['menu']    = array();
 	$GLOBALS['screen']  = 'dashboard';
 	$_GET               = array();
 	$_POST              = array();
@@ -348,7 +349,7 @@ function plugin_dir_path( $f ) {
 	return dirname( $f ) . '/';
 }
 function plugin_dir_url( $f ) {
-	return 'https://www.example.com/wp-content/plugins/' . basename( dirname( $f ) ) . '/';
+	return 'https://www.example.com/wp-content/plugins/' . dirname( plugin_basename( $f ) ) . '/';
 }
 function register_activation_hook( $f, $call ) {
 	add_action( 'activate_' . plugin_basename( $f ), $call );
@@ -394,6 +395,15 @@ function add_query_arg( $a, $u ) { // The real one writes the values as they are
 		$u .= ( strpos( $u, '?' ) ? '&' : '?' ) . $k . '=' . $v;
 	}
 	return $u;
+}
+function wp_upload_dir( $time = null, $create = true ) {
+	return array( 'basedir' => ABSPATH . 'wp-content/uploads', 'baseurl' => home_url( '/wp-content/uploads' ) );
+}
+function add_menu_page( $title, $menu, $cap, $slug, $call = '', $icon = '', $position = null ) {
+	$GLOBALS['menu'][] = array( '', $slug, $menu );
+}
+function add_submenu_page( $parent, $title, $menu, $cap, $slug, $call = '', $position = null ) {
+	$GLOBALS['menu'][] = array( $parent, $slug, $menu );
 }
 function submit_button( $t = '' ) {
 	echo '<button>' . esc_html( $t ) . '</button>';

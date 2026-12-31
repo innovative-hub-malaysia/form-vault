@@ -51,7 +51,7 @@ else
 fi
 
 VERSION=$(git show "HEAD:$MAIN" | sed -n 's/^ \* Version:[[:space:]]*//p' | head -1)
-CONST=$(git show "HEAD:$MAIN" | sed -n "s/^define( 'DFV_VERSION', '\([^']*\)' );/\1/p" | head -1)
+CONST=$(git show HEAD:includes/boot.php | sed -n "s/^define( 'DFV_VERSION', '\([^']*\)' );/\1/p" | head -1)
 STABLE=$(git show HEAD:readme.txt | sed -n 's/^Stable tag:[[:space:]]*//p' | head -1)
 
 [ -n "$VERSION" ] || { echo "no Version header in $MAIN" >&2; exit 1; }

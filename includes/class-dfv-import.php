@@ -1,6 +1,7 @@
 <?php
 /**
- * One-click importer from the abandoned "Divi Contact Form DB" plugin.
+ * One-click importer from the plugins that kept the enquiries before: "Divi Contact Form DB" and "Advanced CF7 DB".
+ * A website can have both. Then one click copies one after the other.
  *
  * ========================= KNOWN SOURCES =================================
  * First deployment site (confirmed 2026-07-28): the premium "Divi Contact Form DB"
@@ -20,6 +21,10 @@
  * read_lwp_rows() maps that shape exactly. The generic table/CPT heuristics
  * below remain as fallbacks for other "form DB" variants; a different
  * variant can still be pinned via the `dfv_legacy_source` filter.
+ *
+ * "Advanced CF7 DB" (wp.org, folder advanced-cf7-db, new name "Vsourz Form
+ * Entries for Contact Form 7") has two tables, see read_cf7db_rows(). The code
+ * of its versions 1.3.0 to 2.1.8 was read on 2026-12-31.
  * =========================================================================
  *
  * Non-negotiables (SPEC 5.1b):
@@ -55,6 +60,18 @@ class DFV_Import {
 	 */
 	const COPIED_OPTION = 'dfv_import_copied';
 
+	/** Type and name of the source "Advanced CF7 DB". The name has no prefix of the tables: that can change when a website moves. */
+	const CF7DB = array( 'cf7db', 'advanced-cf7-db' );
+
+	/** Its tables, without the prefix. */
+	const CF7DB_TABLES = array( 'cf7_vdata', 'cf7_vdata_entry' );
+
+	/** Its folder for the files of visitors, in the folder for uploads. */
+	const CF7DB_FILES = 'advanced-cf7-upload';
+
+	/** Date of an entry when nobody knows its date. It must not look like a new one, and the clean-up leaves it alone. */
+	const NO_DATE = '1970-01-01 00:00:00';
+
 	/** Entries per page load. */
 	const PIECE = 200;
 
@@ -87,7 +104,7 @@ class DFV_Import {
 	protected static $table_candidates = array( 'divi_contact%', 'dcfdb%', 'divi_cfdb%', 'cfdb%' );
 
 	/**
-	 * Could detect() not read something? Then "nothing found" means nothing.
+	 * Could sources() not read something? Then "nothing found" means nothing.
 	 *
 	 * @var bool
 	 */
@@ -112,10 +129,11 @@ class DFV_Import {
 		return array(
 			'done'       => false, // Did an import reach the end, at any time?
 			'running'    => false, // Are there pieces left?
-			'name'       => '',
+			'name'       => '', // The source that is copied now, or the last one.
 			'last'       => 0, // Where the next piece starts.
+			'ends'       => array(), // The sources that are done: name => where it ended.
 			'total'      => 0, // Entries that were looked at.
-			'source'     => 0, // Entries in the old plugin, counted at the end.
+			'source'     => 0, // Entries in the old plugins, counted at the end.
 			'imported'   => 0,
 			'dup'        => 0, // In Form Vault before.
 			'gone'       => 0, // Copied before and deleted in Form Vault.
@@ -128,11 +146,11 @@ class DFV_Import {
 	}
 
 	/**
-	 * Detect the old plugin's data store.
+	 * The old plugins that have entries on this website, also when they are switched off or deleted.
 	 *
-	 * @return array|null Descriptor: { type: 'cpt'|'table', name: string, count: int }
+	 * @return array[] Descriptors: { type: 'cpt'|'table'|'cf7db', name: string, count: int }
 	 */
-	public static function detect() {
+	public static function sources() {
 		/**
 		 * Pin the legacy source once the real site has been inspected, e.g.:
 		 *   add_filter( 'dfv_legacy_source', fn() => array( 'type' => 'table', 'name' => 'wp_divi_cfdb', 'count' => 0 ) );
@@ -141,11 +159,26 @@ class DFV_Import {
 		$pinned = apply_filters( 'dfv_legacy_source', null );
 		if ( is_array( $pinned ) && ! empty( $pinned['type'] ) && ! empty( $pinned['name'] ) ) {
 			$pinned['count'] = ! empty( $pinned['count'] ) ? (int) $pinned['count'] : (int) self::count_source( $pinned );
-			return $pinned;
+			return array( $pinned );
 		}
 
-		global $wpdb;
 		self::$unread = false;
+		$cf7db        = array(
+			'type'  => self::CF7DB[0],
+			'name'  => self::CF7DB[1],
+			'count' => self::has_cf7db() ? self::count_source( array( 'type' => self::CF7DB[0] ) ) : 0,
+		);
+		self::$unread = self::$unread || null === $cf7db['count'];
+		return array_values( array_filter( array( self::divi_source(), $cf7db['count'] ? $cf7db : null ) ) );
+	}
+
+	/**
+	 * Where the old plugin for Divi forms has its entries.
+	 *
+	 * @return array|null Descriptor.
+	 */
+	protected static function divi_source() {
+		global $wpdb;
 
 		// Pattern 1: a CPT. Pick the candidate with the most rows.
 		$best = null;
@@ -172,10 +205,7 @@ class DFV_Import {
 
 		// Pattern 2: a custom table.
 		foreach ( self::$table_candidates as $pattern ) {
-			$like   = $wpdb->esc_like( $wpdb->prefix ) . $pattern;
-			$tables = $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $like ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
-			self::$unread = self::$unread || $wpdb->last_error;
-			foreach ( (array) $tables as $table ) {
+			foreach ( self::tables( $wpdb->esc_like( $wpdb->prefix ) . $pattern ) as $table ) {
 				// Never match our own table.
 				if ( $table === DFV_Install::table_name() ) {
 					continue;
@@ -195,6 +225,68 @@ class DFV_Import {
 	}
 
 	/**
+	 * Tables with such a name.
+	 *
+	 * @param string $like Pattern for LIKE.
+	 * @return string[]
+	 */
+	protected static function tables( $like ) {
+		global $wpdb;
+		$tables       = $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $like ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		self::$unread = self::$unread || $wpdb->last_error;
+		return (array) $tables;
+	}
+
+	/**
+	 * Are the two tables of "Advanced CF7 DB" there?
+	 *
+	 * @return bool
+	 */
+	protected static function has_cf7db() {
+		global $wpdb;
+		foreach ( self::CF7DB_TABLES as $table ) {
+			if ( ! self::tables( $wpdb->esc_like( $wpdb->prefix . $table ) ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Name of a source in the state, in COPIED_OPTION and in the marks. Never change how it is made.
+	 *
+	 * @param array $src Descriptor.
+	 * @return string
+	 */
+	protected static function name( array $src ) {
+		return $src['type'] . ':' . $src['name'];
+	}
+
+	/**
+	 * Did "Advanced CF7 DB" keep files that visitors sent?
+	 *
+	 * @param array[] $srcs Descriptors.
+	 * @return bool
+	 */
+	public static function has_files( array $srcs ) {
+		return in_array( self::CF7DB[0], array_column( $srcs, 'type' ), true ) && is_dir( wp_upload_dir( null, false )['basedir'] . '/' . self::CF7DB_FILES );
+	}
+
+	/**
+	 * Names of the old plugins, for a person.
+	 *
+	 * @param array[] $srcs Descriptors.
+	 * @return string[]
+	 */
+	public static function plugins( array $srcs ) {
+		$out = array();
+		foreach ( $srcs as $src ) {
+			$out[] = self::CF7DB[0] === $src['type'] ? 'Advanced CF7 DB' : 'Divi Contact Form DB';
+		}
+		return $out;
+	}
+
+	/**
 	 * Count rows in a descriptor's source.
 	 *
 	 * @param array $src   Descriptor.
@@ -205,6 +297,11 @@ class DFV_Import {
 		global $wpdb;
 		if ( 'cpt' === $src['type'] ) {
 			$count = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_status NOT IN ( 'trash', 'auto-draft' ) AND ID > %d", $src['name'], $after ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+			return null === $count ? null : (int) $count;
+		}
+		if ( self::CF7DB[0] === $src['type'] ) {
+			// That plugin itself shows what is in this table, also when the line in the other one is missing.
+			$count = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT( DISTINCT data_id ) FROM {$wpdb->prefix}cf7_vdata_entry WHERE data_id > %d", $after ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 			return null === $count ? null : (int) $count;
 		}
 		$table = preg_replace( '/[^A-Za-z0-9_]/', '', (string) $src['name'] );
@@ -232,11 +329,11 @@ class DFV_Import {
 	 */
 	public static function run() {
 		$stopped = array( 'error' => __( 'The import stopped, because the database did not answer. Nothing is lost, and the old plugin was not switched off. Please press the button again under Settings > Data & Privacy.', 'form-vault' ) );
-		$src     = self::detect();
+		$srcs    = self::sources();
 		if ( self::$unread ) {
 			return $stopped + self::state();
 		}
-		if ( ! $src ) {
+		if ( ! $srcs ) {
 			delete_option( self::STATE_OPTION );
 			return array( 'error' => __( 'No enquiries of the old plugin were found.', 'form-vault' ) ) + self::state();
 		}
@@ -249,7 +346,7 @@ class DFV_Import {
 			@set_time_limit( 300 ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- best effort on shared hosting.
 		}
 		try {
-			$state = self::piece( $src );
+			$state = self::piece( $srcs );
 		} catch ( RuntimeException $e ) {
 			return $stopped + self::state();
 		} finally {
@@ -318,8 +415,9 @@ class DFV_Import {
 		}
 		$state = self::state();
 		$whole = is_array( $old ) && ! isset( $old['name'] ) && $state['done'] && ! $state['failed'] && ! $state['unmappable'] && ( ! isset( $old['skipped'] ) || $old['skipped'] <= $state['dup'] );
-		$src   = $whole ? self::detect() : null;
-		$name  = $src ? $src['type'] . ':' . $src['name'] : '';
+		$srcs  = $whole ? self::sources() : array();
+		$src   = $srcs ? $srcs[0] : null; // Version 1 knew only the plugins for Divi forms, and they come first.
+		$name  = $src ? self::name( $src ) : '';
 		$posts = array();
 		if ( $src && 'cpt' === $src['type'] && ( ! $copied || isset( $copied[ $name ] ) ) ) {
 			$posts = $wpdb->get_results( $wpdb->prepare( "SELECT ID, post_date, post_date_gmt FROM {$wpdb->posts} WHERE post_type = %s ORDER BY ID ASC", $src['name'] ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
@@ -357,29 +455,31 @@ class DFV_Import {
 	/**
 	 * One piece. Every entry gets a mark (`_legacy_ref`), and one with a mark that is there already is not copied again.
 	 *
-	 * @param array $src Descriptor.
+	 * @param array[] $srcs Descriptors.
 	 * @return array State.
 	 * @throws RuntimeException When the database did not answer. The next call goes on from the last piece that was saved.
 	 */
-	protected static function piece( array $src ) {
+	protected static function piece( array $srcs ) {
 		global $wpdb;
-		$name  = $src['type'] . ':' . $src['name'];
+		$srcs  = array_combine( array_map( array( __CLASS__, 'name' ), $srcs ), $srcs );
 		$state = self::state();
-		if ( ! $state['running'] || $name !== $state['name'] ) {
+		if ( ! $state['running'] || ! isset( $srcs[ $state['name'] ] ) ) {
 			$state = array(
 				'running' => true,
-				'name'    => $name,
+				'name'    => key( $srcs ),
 			) + self::blank();
 			update_option( self::STATE_OPTION, $state, false );
 		}
-
-		$rows = 'cpt' === $src['type'] ? self::read_cpt_rows( $src['name'], (int) $state['last'] ) : self::read_table_rows( $src['name'], (int) $state['last'] );
+		$name = $state['name'];
+		$src  = $srcs[ $name ];
+		$rows = self::read( $src, (int) $state['last'] );
 		$have = array();
 		$live = array();
 		if ( $rows ) {
 			$have = DFV_Store::legacy_refs();
 			self::check_read();
-			$live = DFV_Store::live_between( min( array_column( $rows, 'submitted_at' ) ), max( array_column( $rows, 'submitted_at' ) ), self::SAME_TIME );
+			$days = array_diff( array_column( $rows, 'submitted_at' ), array( '', self::NO_DATE ) );
+			$live = $days ? DFV_Store::live_between( min( $days ), max( $days ), self::SAME_TIME ) : array();
 			self::check_read();
 		}
 
@@ -397,7 +497,7 @@ class DFV_Import {
 		$new = 0;
 		foreach ( $rows as $legacy ) {
 			$ref           = $name . ':' . $legacy['id'];
-			$state['last'] = 'cpt' === $src['type'] ? (int) $legacy['id'] : $state['last'] + 1;
+			$state['last'] = 'table' === $src['type'] ? $state['last'] + 1 : (int) $legacy['id'];
 			$state['total']++;
 			if ( isset( $known[ $legacy['id'] ] ) ) {
 				$state['dup']++;
@@ -436,8 +536,8 @@ class DFV_Import {
 					'user_id'      => isset( $legacy['user_id'] ) ? $legacy['user_id'] : 0,
 					'status'       => 'read', // Historical rows arrive read, not as new leads.
 					'submitted_at' => $legacy['submitted_at'],
-					// No attribution / device / IP: the old plugin never captured them.
-				)
+					// No attribution and no device: the old plugins never captured them.
+				) + ( ! empty( $legacy['ip'] ) ? array( 'ip' => $legacy['ip'] ) : array() )
 			);
 
 			if ( false === $id ) {
@@ -466,17 +566,28 @@ class DFV_Import {
 		update_option( self::STATE_OPTION, $state, false );
 
 		if ( count( $rows ) < self::PIECE ) {
-			// The end? Only when the old plugin has nothing behind the last one. A read can also give nothing by mistake.
-			$left = self::count_source( $src, (int) $state['last'] );
-			$all  = self::count_source( $src );
-			self::check_read( null === $left || null === $all || ( $left && ! $rows ) );
-			if ( ! $left ) {
+			// The end? Only when no old plugin has something behind its last one. A read can also give nothing by mistake.
+			$ends = array( $name => $state['last'] ) + $state['ends'];
+			$next = '';
+			$all  = 0;
+			foreach ( $srcs as $one => $src ) {
+				$left  = self::count_source( $src, isset( $ends[ $one ] ) ? (int) $ends[ $one ] : 0 );
+				$count = self::count_source( $src );
+				self::check_read( null === $left || null === $count || ( $left && ! $rows && $one === $name ) );
+				$all += $count;
+				$next = $left && '' === $next ? $one : $next;
+			}
+			$state['ends'] = $ends;
+			if ( '' !== $next ) {
+				$state['name'] = $next;
+				$state['last'] = isset( $ends[ $next ] ) ? $ends[ $next ] : 0;
+			} else {
 				$state['running']  = false;
 				$state['done']     = true;
 				$state['source']   = $all;
 				$state['last_run'] = current_time( 'mysql', true );
-				update_option( self::STATE_OPTION, $state, false );
 			}
+			update_option( self::STATE_OPTION, $state, false );
 		}
 		return $state;
 	}
@@ -487,19 +598,27 @@ class DFV_Import {
 	 * @return array
 	 */
 	public static function numbers() {
-		$src   = self::detect();
+		$srcs  = self::sources();
 		$state = self::state();
-		// Of another source, or the old plugin has something behind the last one: this one is not done.
-		$ours  = ! $src || $src['type'] . ':' . $src['name'] === $state['name'];
-		$rest  = $src && $ours ? self::count_source( $src, (int) $state['last'] ) : 0;
-		$state = $ours ? $state : self::blank();
+		$ends  = array( $state['name'] => $state['last'] ) + $state['ends'];
+		$known = 0;
+		$rest  = 0; // How many it has not looked at yet.
+		foreach ( $srcs as $src ) {
+			$name   = self::name( $src );
+			$left   = self::count_source( $src, isset( $ends[ $name ] ) ? (int) $ends[ $name ] : 0 );
+			$rest   = null === $left || null === $rest ? null : $rest + $left;
+			$known += isset( $ends[ $name ] ) ? 1 : 0;
+		}
+		$state = $srcs && ! $known ? self::blank() : $state; // It was another old plugin.
+		$whole = $known === count( $srcs ); // Not when an old plugin was found after the import.
 		$there = self::there( $state ) + (int) $state['gone'];
 		return array(
-			'found'    => $src ? (int) $src['count'] : 0,
+			'found'    => (int) array_sum( array_column( $srcs, 'count' ) ),
+			'plugins'  => self::plugins( $srcs ),
 			'readable' => ! self::$unread && null !== $rest,
 			'running'  => (bool) $state['running'],
-			'done'     => (bool) $state['done'],
-			'complete' => ! self::$unread && 0 === $rest && self::complete( $state ),
+			'done'     => $state['done'] && $whole,
+			'complete' => ! self::$unread && 0 === $rest && $whole && self::complete( $state ),
 			'moved'    => $there,
 			'left'     => $state['done'] ? max( 0, (int) $state['total'] - $there ) : 0,
 		);
@@ -538,14 +657,20 @@ class DFV_Import {
 	/**
 	 * Did Form Vault save this entry itself? When both plugins are on, both save the same enquiry within seconds.
 	 *
+	 * "Advanced CF7 DB" puts several answers of one field on lines of their own, Form Vault puts a comma between them. So
+	 * commas do not count here.
+	 *
 	 * @param array   $legacy Entry of the old plugin.
 	 * @param array[] $live   Submissions that came in live around that time.
 	 * @return bool True only when every text of the entry is in one of them, so nothing gets lost.
 	 */
 	protected static function saved_live( array $legacy, array $live ) {
-		$texts = self::texts( $legacy['fields'] );
+		$plain = static function ( $fields ) {
+			return preg_replace( '/[\s,]+/u', ' ', self::texts( $fields ) );
+		};
+		$texts = $plain( $legacy['fields'] );
 		foreach ( $live as $row ) {
-			if ( $texts && abs( strtotime( $row['submitted_at'] . ' UTC' ) - strtotime( $legacy['submitted_at'] . ' UTC' ) ) <= self::SAME_TIME && ! array_diff( $texts, self::texts( $row['fields'] ) ) ) {
+			if ( $texts && abs( strtotime( $row['submitted_at'] . ' UTC' ) - strtotime( $legacy['submitted_at'] . ' UTC' ) ) <= self::SAME_TIME && ! array_diff( $texts, $plain( $row['fields'] ) ) ) {
 				return true;
 			}
 		}
@@ -625,14 +750,161 @@ class DFV_Import {
 	}
 
 	/**
-	 * How many entries are in the trash of the old plugin. They are not copied.
+	 * How many entries are in the trash of the old plugin for Divi forms. They are not copied. "Advanced CF7 DB" has no trash.
 	 *
-	 * @param array $src Descriptor.
+	 * @param array[] $srcs Descriptors.
 	 * @return int
 	 */
-	public static function in_trash( array $src ) {
+	public static function in_trash( array $srcs ) {
 		global $wpdb;
-		return 'cpt' === $src['type'] ? (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_status = 'trash'", $src['name'] ) ) : 0; // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		$count = 0;
+		foreach ( $srcs as $src ) {
+			$count += 'cpt' === $src['type'] ? (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s AND post_status = 'trash'", $src['name'] ) ) : 0; // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		}
+		return $count;
+	}
+
+	/**
+	 * The next entries of a source.
+	 *
+	 * @param array $src   Descriptor.
+	 * @param int   $after Where the last piece ended.
+	 * @return array[] id, fields, form_id, form_name, page_id, page_url, submitted_at (GMT), and sometimes page_title, user_id, ip.
+	 * @throws RuntimeException See check_read().
+	 */
+	protected static function read( array $src, $after ) {
+		if ( self::CF7DB[0] === $src['type'] ) {
+			return self::read_cf7db_rows( $after );
+		}
+		return 'cpt' === $src['type'] ? self::read_cpt_rows( $src['name'], $after ) : self::read_table_rows( $src['name'], $after );
+	}
+
+	/**
+	 * Read "Advanced CF7 DB". Its tables:
+	 *
+	 *   cf7_vdata        id, created
+	 *   cf7_vdata_entry  one line for each field: cf7_id (the form), data_id (= cf7_vdata.id), name, value. Besides the
+	 *                    fields of the form: submit_time, submit_ip, and submit_user_id from one of its add-ons.
+	 *
+	 * It knows no page, and nothing about the email. A file is the address of a copy in the folder CF7DB_FILES.
+	 *
+	 * @param int $after Last data_id that was looked at.
+	 * @return array[]
+	 * @throws RuntimeException See check_read().
+	 */
+	protected static function read_cf7db_rows( $after ) {
+		global $wpdb;
+		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT DISTINCT data_id FROM {$wpdb->prefix}cf7_vdata_entry WHERE data_id > %d ORDER BY data_id ASC LIMIT %d", $after, self::PIECE ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+		self::check_read();
+		if ( ! $ids ) {
+			return array();
+		}
+		$in    = implode( ',', array_map( 'intval', $ids ) );
+		$lines = $wpdb->get_results( "SELECT cf7_id, data_id, name, value FROM {$wpdb->prefix}cf7_vdata_entry WHERE data_id IN ( {$in} ) ORDER BY id ASC", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integers only.
+		self::check_read();
+		$dates = array_column( (array) $wpdb->get_results( "SELECT id, created FROM {$wpdb->prefix}cf7_vdata WHERE id IN ( {$in} )", ARRAY_A ), 'created', 'id' ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- integers only.
+		self::check_read();
+
+		$own = array_fill_keys( array( 'submit_time', 'submit_ip', 'submit_user_id' ), '' );
+		$all = array();
+		foreach ( $lines as $line ) {
+			$id   = (int) $line['data_id'];
+			$all += array(
+				$id => array(
+					'form'   => (int) $line['cf7_id'],
+					'own'    => $own,
+					'fields' => array(),
+					'empty'  => true,
+				),
+			);
+			$name  = htmlspecialchars_decode( (string) $line['name'], ENT_QUOTES );
+			$value = self::undo_codes( (string) $line['value'] );
+			if ( isset( $own[ $name ] ) ) {
+				$all[ $id ]['own'][ $name ] = $value;
+			} elseif ( ! preg_match( '/^(_wpcf7.*|g-recaptcha-response|h-captcha-response|cf-turnstile-response)$/', $name ) ) { // Nothing that a visitor wrote.
+				$all[ $id ]['fields'][ DFV_Capture::field_key( $name, $all[ $id ]['fields'] ) ] = $value;
+				$all[ $id ]['empty'] = $all[ $id ]['empty'] && '' === trim( $value );
+			}
+		}
+
+		$rows = array();
+		ksort( $all );
+		foreach ( $all as $id => $one ) {
+			$ips    = array_filter( array_map( 'trim', explode( ',', $one['own']['submit_ip'] ) ), array( __CLASS__, 'is_ip' ) );
+			$rows[] = array(
+				'id'           => $id,
+				'fields'       => $one['empty'] ? array() : $one['fields'],
+				'form_id'      => (string) $one['form'], // The same as in a new enquiry of this form, so they stand together.
+				'form_name'    => self::cf7_form_name( $one['form'] ),
+				'page_id'      => 0,
+				'page_url'     => '',
+				'user_id'      => absint( $one['own']['submit_user_id'] ),
+				'ip'           => $ips && DFV_Settings::get( 'store_ip' ) ? reset( $ips ) : '',
+				'submitted_at' => self::cf7db_time( $one['own']['submit_time'], isset( $dates[ $id ] ) ? (string) $dates[ $id ] : '' ),
+			);
+		}
+		return $rows;
+	}
+
+	/**
+	 * Is this an IP address?
+	 *
+	 * @param string $text Text.
+	 * @return bool
+	 */
+	protected static function is_ip( $text ) {
+		return (bool) filter_var( $text, FILTER_VALIDATE_IP );
+	}
+
+	/**
+	 * Name of a form of Contact Form 7, also when Contact Form 7 is off.
+	 *
+	 * @param int $id Post ID.
+	 * @return string
+	 */
+	protected static function cf7_form_name( $id ) {
+		$post = get_post( $id );
+		return $post && 'wpcf7_contact_form' === $post->post_type && '' !== $post->post_title ? $post->post_title : 'Form ' . (int) $id;
+	}
+
+	/**
+	 * When "Advanced CF7 DB" saved an entry, GMT.
+	 *
+	 * The field `submit_time` is the local time. But up to version 1.9.2, with Contact Form 7 since 5.1, that plugin wrote GMT
+	 * there by mistake. The column `created` is always GMT, so when both are the same, it was such an entry. `created` alone
+	 * is not enough: for an entry that came from a file it is the time of that import.
+	 *
+	 * @param string $shown   Field submit_time.
+	 * @param string $created Column created.
+	 * @return string
+	 */
+	protected static function cf7db_time( $shown, $created ) {
+		$unix = static function ( $text ) {
+			return preg_match( '/^[12]\d{3}-\d\d-\d\d \d\d:\d\d:\d\d$/', $text ) ? (int) strtotime( $text . ' UTC' ) : 0;
+		};
+		$a = $unix( $shown );
+		$b = $unix( $created );
+		if ( $b > 0 && abs( $a - $b ) <= 2 * MINUTE_IN_SECONDS ) {
+			return $created;
+		}
+		return $a > 0 ? get_gmt_from_date( $shown ) : ( $b > 0 ? $created : self::NO_DATE );
+	}
+
+	/**
+	 * Up to version 1.8.7 "Advanced CF7 DB" saved a text with the codes of HTML: "Tan &amp; Sons". Only a text that is
+	 * exactly what PHP makes of another one is turned back.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	protected static function undo_codes( $text ) {
+		foreach ( array( ENT_COMPAT, ENT_QUOTES ) as $quotes ) { // PHP 8.1 began to turn the single quote too.
+			$plain = htmlspecialchars_decode( $text, $quotes );
+			if ( $plain !== $text && htmlspecialchars( $plain, $quotes, 'UTF-8' ) === $text ) {
+				return $plain;
+			}
+		}
+		return $text;
 	}
 
 	/**
@@ -1108,37 +1380,47 @@ class DFV_Import {
 	}
 
 	/**
-	 * Find an ACTIVE legacy plugin's file path (for deactivation).
+	 * The old plugins that are switched on. Only the kinds that are in question: importing from one is no reason to switch
+	 * the other one off.
 	 *
-	 * @return string|null plugin_basename, or null when none is active.
+	 * @param string[] $names Names of sources, or their types.
+	 * @return string[] Plugin files.
 	 */
-	public static function legacy_plugin_file() {
-		$active = (array) get_option( 'active_plugins', array() );
-		foreach ( $active as $file ) {
+	public static function active_plugins( array $names ) {
+		$folders = array(); // Parts of the names of their folders.
+		foreach ( $names as $name ) {
+			// 'contact-form-db-divi' = the verified wp.org plugin; the rest cover name variants of the same family.
+			$folders = array_merge( $folders, 0 === strpos( $name, self::CF7DB[0] ) ? array( 'advanced-cf7-db/' ) : array( 'contact-form-db-divi', 'divi-contact-form-db', 'divi-contact-db', 'divi-cfdb' ) );
+		}
+		$out = array();
+		foreach ( (array) get_option( 'active_plugins', array() ) as $file ) {
 			$slug = str_replace( '_', '-', strtolower( (string) $file ) ); // One of them has the folder sb_divi_contact_form_db.
-			// 'contact-form-db-divi' = the verified wp.org plugin; the rest
-			// cover name variants of the same family.
-			if ( false !== strpos( $slug, 'contact-form-db-divi' ) || false !== strpos( $slug, 'divi-contact-form-db' ) || false !== strpos( $slug, 'divi-contact-db' ) || false !== strpos( $slug, 'divi-cfdb' ) ) {
-				return $file;
+			foreach ( $folders as $folder ) {
+				if ( false !== strpos( $slug, $folder ) ) {
+					$out[ $slug ] = $file;
+				}
 			}
 		}
-		return null;
+		return array_values( $out );
 	}
 
 	/**
-	 * Try to deactivate the legacy plugin. Never deletes it or its data.
+	 * Try to switch the old plugins off that this import copied from. Never deletes them or their data.
 	 *
-	 * @return bool True when a legacy plugin was found and deactivated.
+	 * @param array $state State of the import.
+	 * @return bool True when one was on and none is on now.
 	 */
-	public static function deactivate_legacy() {
-		$file = self::legacy_plugin_file();
-		if ( ! $file ) {
+	public static function switch_off( array $state ) {
+		$files = self::active_plugins( array_keys( $state['ends'] ) );
+		if ( ! $files ) {
 			return false;
 		}
 		if ( ! function_exists( 'deactivate_plugins' ) ) {
 			require_once ABSPATH . 'wp-admin/includes/plugin.php';
 		}
-		deactivate_plugins( $file );
-		return null === self::legacy_plugin_file();
+		foreach ( $files as $file ) {
+			deactivate_plugins( $file );
+		}
+		return ! self::active_plugins( array_keys( $state['ends'] ) );
 	}
 }

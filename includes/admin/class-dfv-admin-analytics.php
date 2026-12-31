@@ -23,27 +23,6 @@ class DFV_Admin_Analytics {
 	const MENU_SLUG = 'dfv-analytics';
 
 	/**
-	 * Hook registration.
-	 */
-	public static function init() {
-		add_action( 'admin_menu', array( __CLASS__, 'add_menu' ), 15 );
-	}
-
-	/**
-	 * Menu Form Vault -> Numbers.
-	 */
-	public static function add_menu() {
-		add_submenu_page(
-			DFV_Admin_List::MENU_SLUG,
-			__( 'Numbers', 'form-vault' ),
-			__( 'Numbers', 'form-vault' ),
-			self::CAP,
-			self::MENU_SLUG,
-			array( __CLASS__, 'render' )
-		);
-	}
-
-	/**
 	 * The screen.
 	 */
 	public static function render() {

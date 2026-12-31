@@ -64,7 +64,6 @@ final class DFV_Plugin {
 		if ( is_admin() ) {
 			DFV_UI::init();
 			DFV_Admin_List::init();
-			DFV_Admin_Analytics::init();
 			DFV_Settings_Page::init();
 			DFV_Onboarding::init();
 			add_action( 'admin_notices', array( __CLASS__, 'install_error_notice' ) );
@@ -130,7 +129,7 @@ final class DFV_Plugin {
 		load_plugin_textdomain(
 			'form-vault',
 			false,
-			dirname( DFV_PLUGIN_BASENAME ) . '/languages'
+			plugin_basename( DFV_PLUGIN_DIR . 'languages' )
 		);
 	}
 

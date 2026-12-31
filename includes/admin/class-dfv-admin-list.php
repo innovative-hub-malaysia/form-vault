@@ -29,39 +29,8 @@ class DFV_Admin_List {
 	 * Hook registration.
 	 */
 	public static function init() {
-		add_action( 'admin_menu', array( __CLASS__, 'add_menu' ) );
 		add_action( 'admin_post_dfv_export_csv', array( __CLASS__, 'handle_export' ) );
 		add_action( 'admin_post_dfv_row_action', array( __CLASS__, 'handle_row_action' ) );
-	}
-
-	/**
-	 * Top-level menu: Form Vault -> Enquiries (default screen). The number is how many nobody has opened yet.
-	 */
-	public static function add_menu() {
-		if ( current_user_can( self::CAP ) ) {
-			DFV_Marks::fold();
-		}
-		$new   = DFV_Store::count( array( 'status' => 'new', 'is_spam' => DFV_Store::LEAD ) );
-		$badge = $new > 0 ? ' <span class="awaiting-mod count-' . (int) $new . '"><span class="pending-count">' . (int) $new . '</span></span>' : '';
-
-		add_menu_page(
-			__( 'Form Vault', 'form-vault' ),
-			__( 'Form Vault', 'form-vault' ) . $badge,
-			self::CAP,
-			self::MENU_SLUG,
-			array( __CLASS__, 'render' ),
-			'dashicons-archive',
-			58
-		);
-
-		add_submenu_page(
-			self::MENU_SLUG,
-			__( 'Enquiries', 'form-vault' ),
-			__( 'Enquiries', 'form-vault' ),
-			self::CAP,
-			self::MENU_SLUG,
-			array( __CLASS__, 'render' )
-		);
 	}
 
 	// =====================================================================

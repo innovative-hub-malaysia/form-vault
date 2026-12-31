@@ -46,27 +46,11 @@ class DFV_Settings_Page {
 	 * Hook registration.
 	 */
 	public static function init() {
-		add_action( 'admin_menu', array( __CLASS__, 'add_menu' ), 20 );
 		add_action( 'admin_post_dfv_save_settings', array( __CLASS__, 'handle_save' ) );
 		add_action( 'admin_post_dfv_privacy_delete', array( __CLASS__, 'handle_delete' ) );
 		add_filter( 'plugin_action_links_' . DFV_PLUGIN_BASENAME, array( __CLASS__, 'action_links' ) );
 		// Priority 20: after the update checker has appended "Check for updates".
 		add_filter( 'plugin_row_meta', array( __CLASS__, 'row_meta' ), 20, 2 );
-	}
-
-	/**
-	 * Register Settings under the Form Vault top-level menu (owned by the
-	 * submissions screen). Late priority so it lands last in the submenu.
-	 */
-	public static function add_menu() {
-		add_submenu_page(
-			DFV_Admin_List::MENU_SLUG,
-			__( 'Settings', 'form-vault' ),
-			__( 'Settings', 'form-vault' ),
-			self::CAP,
-			self::MENU_SLUG,
-			array( __CLASS__, 'render' )
-		);
 	}
 
 	/**
@@ -341,19 +325,19 @@ class DFV_Settings_Page {
 
 		// --- Legacy import (only while old data is detectable). -------------.
 		if ( class_exists( 'DFV_Import' ) ) {
-			$src = DFV_Import::detect();
-			if ( $src ) {
+			$srcs = DFV_Import::sources();
+			if ( $srcs ) {
 				self::card();
 				echo '<h2 id="dfv_import">' . esc_html__( 'Import from the old plugin', 'form-vault' ) . '</h2>';
 				$state = DFV_Import::state();
 				$url   = wp_nonce_url( admin_url( 'admin-post.php?action=dfv_run_import' ), DFV_Onboarding::NONCE_ACT );
 				if ( $state['running'] ) {
 					/* translators: 1: number so far, 2: number of all. */
-					echo '<p><strong>' . esc_html( sprintf( __( 'Copying: %1$s of %2$s.', 'form-vault' ), number_format_i18n( $state['total'] ), number_format_i18n( $src['count'] ) ) ) . '</strong> ' . esc_html__( 'Please keep this page open. If you close it, you can go on later with the button.', 'form-vault' ) . '</p>';
+					echo '<p><strong>' . esc_html( sprintf( __( 'Copying: %1$s of %2$s.', 'form-vault' ), number_format_i18n( $state['total'] ), number_format_i18n( array_sum( array_column( $srcs, 'count' ) ) ) ) ) . '</strong> ' . esc_html__( 'Please keep this page open. If you close it, you can go on later with the button.', 'form-vault' ) . '</p>';
 				} else {
-					echo '<p>' . esc_html( DFV_Onboarding::offer_text( $src ) ) . '</p>';
+					echo '<p>' . esc_html( DFV_Onboarding::offer_text( $srcs ) ) . '</p>';
 				}
-				$trash = DFV_Import::in_trash( $src );
+				$trash = DFV_Import::in_trash( $srcs );
 				if ( $trash ) {
 					/* translators: %s: number of enquiries. */
 					echo '<p>' . esc_html( sprintf( __( 'In the trash of the old plugin, not copied: %s.', 'form-vault' ), number_format_i18n( $trash ) ) ) . '</p>';
@@ -562,7 +546,7 @@ class DFV_Settings_Page {
 						__( 'They follow Settings > General > Timezone of WordPress. When they are some hours off, correct it there.', 'form-vault' ),
 					),
 					array(
-						__( 'Where are the enquiries of "Divi Contact Form DB"?', 'form-vault' ),
+						__( 'Where are the enquiries of "Divi Contact Form DB" or "Advanced CF7 DB"?', 'form-vault' ),
 						__( 'They can be copied with one button: Settings > Data & Privacy > Import from the old plugin. The old plugin keeps its own copy, and pressing the button again never makes doubles. One that you delete in Form Vault does not come back. If you deleted it before the update to version 2, it can, and the text above the button says so. The time in "Keep enquiries for" counts for them too, but not in the first 30 days, and a notice says how many go and when.', 'form-vault' ),
 					),
 					array(

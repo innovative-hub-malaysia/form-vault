@@ -75,22 +75,25 @@ function form_vault_has_test( $form_id, $since ) {
 }
 
 /**
- * How far is the import from the plugin "Divi Contact Form DB"? Only reads, and gives only numbers.
+ * How far is the import from the old plugins "Divi Contact Form DB" and "Advanced CF7 DB"? Only reads, and gives only
+ * numbers and the names of these plugins. A website can have both: then all numbers are for both together.
  *
  * @return array {
- *     @type int  $found    Enquiries in the old plugin now, without its trash.
- *     @type bool $readable Did the database answer? If not, the other values say nothing.
- *     @type bool $running  It began and is not at the end.
- *     @type bool $done     It came to the end.
- *     @type bool $complete Every enquiry of the old plugin was copied. Only then the old plugin may be switched off.
- *     @type int  $moved    How many of them were copied, also those that somebody deleted here later.
- *     @type int  $left     How many could not be copied. They are only in the old plugin.
+ *     @type int      $found    Enquiries in the old plugins now, without the trash.
+ *     @type string[] $plugins  Names of the old plugins that have them, also when they are off or deleted.
+ *     @type bool     $readable Did the database answer? If not, the other values say nothing.
+ *     @type bool     $running  It began and is not at the end.
+ *     @type bool     $done     It came to the end.
+ *     @type bool     $complete Every enquiry of the old plugins was copied. Only then an old plugin may be switched off.
+ *     @type int      $moved    How many of them were copied, also those that somebody deleted here later.
+ *     @type int      $left     How many could not be copied. They are only in the old plugins.
  * }
  */
 function form_vault_import_status() {
 	if ( ! class_exists( 'DFV_Store', false ) ) {
 		return array(
 			'found'    => 0,
+			'plugins'  => array(),
 			'readable' => false,
 			'running'  => false,
 			'done'     => false,

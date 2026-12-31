@@ -92,6 +92,10 @@ if ( isset( $todo['deactivate'] ) ) {
 	$GLOBALS['options']['active_plugins'] = array_values( array_diff( $GLOBALS['options']['active_plugins'], array( $todo['deactivate'] ) ) );
 }
 
+if ( isset( $todo['parent'] ) ) {
+	add_filter( 'form_vault_menu_parent', static function () use ( $todo ) { return $todo['parent']; } );
+}
+do_action( 'admin_menu' );
 ob_start();
 do_action( 'admin_notices' );
 $notice = trim( strip_tags( ob_get_clean() ) );
@@ -132,6 +136,8 @@ echo "\n" . json_encode(
 		'leads'      => null === $table ? 'gone' : (int) $table,
 		'settings'   => isset( $GLOBALS['options']['dfv_settings'] ),
 		'timer'      => (bool) wp_next_scheduled( 'dfv_cleanup' ),
+		'url'        => defined( 'DFV_PLUGIN_URL' ) ? DFV_PLUGIN_URL : '',
+		'menu'       => array_map( static function ( $one ) { return $one[0] . '>' . $one[1]; }, $GLOBALS['menu'] ),
 		'textdomain' => isset( $GLOBALS['textdomain'] ) ? $GLOBALS['textdomain'] : null,
 		'update'     => $update,
 		'errors'     => $GLOBALS['failed'],

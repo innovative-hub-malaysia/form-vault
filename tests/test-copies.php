@@ -11,7 +11,7 @@ function site( $dir, $todo ) {
 	$out = json_decode( (string) end( $lines ), true );
 	if ( 0 !== $code || ! is_array( $out ) || $out['errors'] ) {
 		same( 'a page load without an error: ' . json_encode( $todo ), '', implode( "\n", $lines ) );
-		return array_fill_keys( array( 'works', 'version', 'saves', 'status', 'notice', 'leads', 'settings', 'timer', 'textdomain', 'update' ), null );
+		return array_fill_keys( array( 'works', 'version', 'saves', 'status', 'notice', 'leads', 'settings', 'timer', 'url', 'menu', 'textdomain', 'update' ), null );
 	}
 	return $out;
 }
@@ -37,7 +37,7 @@ exec( 'git -C ' . escapeshellarg( dirname( __DIR__ ) ) . ' archive --format=tar 
 same( 'version 1.2.0 is in the history of git', true, is_file( "$dir1/$old" ) );
 $twice = 'Switch off the one in the folder divi-form-vault.';
 
-preg_match( "/DFV_VERSION', '([^']+)'/", file_get_contents( dirname( __DIR__ ) . '/form-vault.php' ), $m );
+preg_match( "/DFV_VERSION', '([^']+)'/", file_get_contents( dirname( __DIR__ ) . '/includes/boot.php' ), $m );
 $version = $m[1];
 foreach ( array( 'both new' => $dir, 'old one is 1.2.0' => $dir1 ) as $name => $d ) {
 	foreach ( array( array( $old, $new ), array( $new, $old ) ) as $order ) {
@@ -98,6 +98,30 @@ foreach ( array(
 ) as $name => $one ) {
 	$r = site( $dir, array( 'active' => $one[0], 'delete' => $new, 'purge' => true ) + ( null === $one[1] ? array() : array( 'home' => $one[1] ) ) );
 	same( "inside another plugin, $name", $one[2], array( $r['leads'], $r['settings'] ) );
+}
+
+// The way that is written in README.md, "Inside another plugin": it loads boot.php, and there is no main file of ours.
+$menu = array( '>dfv-submissions', 'dfv-submissions>dfv-submissions', 'dfv-submissions>dfv-analytics', 'dfv-submissions>dfv-settings' );
+$r    = site( $dir, array( 'active' => array( $new ) ) );
+same( 'alone: its own menu, address and folder for the texts', array( $menu, 'https://www.example.com/wp-content/plugins/form-vault/', 'form-vault/languages' ), array( $r['menu'], $r['url'], $r['textdomain'][1] ) );
+unlink( "$dir/other/vault/form-vault.php" );
+file_put_contents( "$dir/$other", "<?php\nrequire_once __DIR__ . '/vault/includes/boot.php';\n" );
+$r = site( $dir, array( 'active' => array( $other ), 'parent' => 'other' ) );
+same( 'boot.php inside another plugin: it works, with one set of hooks, the timer and no notice', array( $version, $version, 1, true, '', 1 ), array( $r['version'], $r['status'], $r['saves'], $r['timer'], $r['notice'], $r['leads'] ) );
+same( 'boot.php: address of its files, folder for the texts', array( 'https://www.example.com/wp-content/plugins/other/vault/', 'other/vault/languages' ), array( $r['url'], $r['textdomain'][1] ) );
+same( 'boot.php: the screens are in the menu of the other plugin', array( 'other>dfv-submissions', 'other>dfv-analytics', 'other>dfv-settings' ), $r['menu'] );
+same( 'boot.php: no updates of its own, they come with the other plugin', array(), $r['update'] );
+foreach ( array( array( $new, $other ), array( $other, $new ) ) as $order ) {
+	$r = site( $dir, array( 'active' => $order ) );
+	same( "boot.php and the single one, $order[0] first: one works", array( 1, $menu, $version, $new === $order[0] ? 1 : 0 ), array( $r['saves'], $r['menu'], $r['status'], count( $r['update'] ) ) );
+}
+foreach ( array(
+	'the other one works'       => array( array( $other ), $other ),
+	'it did not write the option' => array( array( $other ), null ),
+	'the other one is off'      => array( array(), $other ),
+) as $name => $one ) {
+	$r = site( $dir, array( 'active' => $one[0], 'delete' => $new, 'purge' => true ) + ( null === $one[1] ? array() : array( 'home' => $one[1] ) ) );
+	same( "boot.php, the single one is deleted, $name: the enquiries stay", $stay, array( $r['leads'], $r['settings'] ) );
 }
 put_copy( $dir, 'divi-form-vault' );
 rename( "$dir/form-vault", "$dir1/keep" );

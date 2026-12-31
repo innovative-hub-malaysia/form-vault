@@ -54,10 +54,10 @@ class DFV_Onboarding {
 			}
 			echo esc_html( self::result_text( $result ) );
 			/* translators: %s: number of enquiries. */
-			echo ' ' . esc_html( sprintf( __( 'New now: %s. The old plugin still has its own copy.', 'form-vault' ), number_format_i18n( $result['imported'] ) ) );
+			echo ' ' . esc_html( sprintf( __( 'New now: %s. The old copies are still there.', 'form-vault' ), number_format_i18n( $result['imported'] ) ) );
 			if ( ! empty( $result['deactivated'] ) ) {
-				echo ' ' . esc_html__( 'It is switched off now, because Form Vault saves every new enquiry.', 'form-vault' );
-			} elseif ( DFV_Import::legacy_plugin_file() && DFV_Import::complete( $result ) ) {
+				echo ' ' . esc_html__( 'The old plugin is switched off now, because Form Vault saves every new enquiry.', 'form-vault' );
+			} elseif ( DFV_Import::complete( $result ) && DFV_Import::active_plugins( array_keys( $result['ends'] ) ) ) {
 				echo ' <strong>' . esc_html__( 'Please deactivate the old plugin on the Plugins page. It could not be switched off from here.', 'form-vault' ) . '</strong>';
 			}
 			echo '</p></div>';
@@ -75,8 +75,8 @@ class DFV_Onboarding {
 			return;
 		}
 
-		$src = DFV_Import::detect();
-		if ( ! $src ) {
+		$srcs = DFV_Import::sources();
+		if ( ! $srcs ) {
 			// Nothing detected - stay QUIET but keep the pending flag. Never
 			// self-dismiss on a failed detection: if the old data exists in a
 			// shape we learn about later (or the old plugin is activated
@@ -89,7 +89,7 @@ class DFV_Onboarding {
 		$dismiss_url = wp_nonce_url( admin_url( 'admin-post.php?action=dfv_dismiss_onboarding' ), self::NONCE_ACT );
 
 		echo '<div class="notice notice-info"><p><strong>Form Vault:</strong> ';
-		echo esc_html( self::offer_text( $src ) );
+		echo esc_html( self::offer_text( $srcs ) );
 		echo '</p><p>';
 		echo '<a href="' . esc_url( $import_url ) . '" class="button button-primary">' . esc_html__( 'Import now', 'form-vault' ) . '</a> ';
 		echo '<a href="' . esc_url( $dismiss_url ) . '" class="button">' . esc_html__( 'Not now', 'form-vault' ) . '</a>';
@@ -99,18 +99,25 @@ class DFV_Onboarding {
 	/**
 	 * What the import will do. Shown before a person presses the button.
 	 *
-	 * @param array $src Descriptor.
+	 * @param array[] $srcs Descriptors, see DFV_Import::sources().
 	 * @return string
 	 */
-	public static function offer_text( array $src ) {
-		/* translators: %s: number of enquiries. */
-		$text = sprintf( _n( 'The old plugin for Divi forms has %s enquiry.', 'The old plugin for Divi forms has %s enquiries.', $src['count'], 'form-vault' ), number_format_i18n( $src['count'] ) );
-		$text .= ' ' . __( 'They can be copied into Form Vault, with their date and fields. Nothing is taken away from the old plugin.', 'form-vault' );
+	public static function offer_text( array $srcs ) {
+		$text = '';
+		foreach ( DFV_Import::plugins( $srcs ) as $i => $plugin ) {
+			/* translators: 1: name of a plugin, 2: number of enquiries. */
+			$text .= sprintf( _n( 'The old plugin "%1$s" saved %2$s enquiry here.', 'The old plugin "%1$s" saved %2$s enquiries here.', $srcs[ $i ]['count'], 'form-vault' ), $plugin, number_format_i18n( $srcs[ $i ]['count'] ) ) . ' ';
+		}
+		$text .= __( 'They can be copied into Form Vault, with their date and fields. Nothing is deleted there.', 'form-vault' );
 		$text .= ' ' . ( DFV_Import::state()['unsure']
 			? __( 'Pressing again never makes doubles. But enquiries that were deleted in Form Vault before the update to version 2 can come back.', 'form-vault' )
 			: __( 'Pressing again never makes doubles, and never brings back what you deleted in Form Vault.', 'form-vault' ) );
-		$text .= ' ' . __( 'Somebody asked to be erased? Delete their enquiry in the old plugin first.', 'form-vault' );
-		if ( DFV_Import::legacy_plugin_file() ) {
+		$text .= ' ' . __( 'Somebody asked to be erased? Delete their enquiry in the old plugin first, or here after it.', 'form-vault' );
+		if ( DFV_Import::has_files( $srcs ) ) {
+			/* translators: %s: a folder. */
+			$text .= ' ' . sprintf( __( 'Files that visitors sent are not copied, only the address of each file. So keep the folder %s.', 'form-vault' ), 'uploads/' . DFV_Import::CF7DB_FILES );
+		}
+		if ( DFV_Import::active_plugins( array_column( $srcs, 'type' ) ) ) {
 			$text .= ' ' . __( 'When all of them are copied, the old plugin is switched off, so that a new enquiry is not saved twice. You can switch it on again.', 'form-vault' );
 		}
 		return $text;
@@ -159,7 +166,7 @@ class DFV_Onboarding {
 			wp_safe_redirect( admin_url( 'admin.php?page=dfv-settings&tab=data&go=' . wp_create_nonce( self::NONCE_ACT ) . '#dfv_import' ) );
 			exit;
 		}
-		$result['deactivated'] = '' === $result['error'] && DFV_Import::complete( $result ) && DFV_Import::deactivate_legacy(); // Not while something is only in the old plugin.
+		$result['deactivated'] = '' === $result['error'] && DFV_Import::complete( $result ) && DFV_Import::switch_off( $result ); // Not while something is only in the old plugin.
 
 		// One-shot result for the notice (consumed + deleted on first render).
 		set_transient( 'dfv_import_result', $result, 5 * MINUTE_IN_SECONDS );

@@ -1,6 +1,6 @@
 <?php
 /**
- * The import from the plugin "Divi Contact Form DB". Every person in here is invented.
+ * The import from the plugins "Divi Contact Form DB" and "Advanced CF7 DB". Every person in here is invented.
  *
  * @package FormVault
  */
@@ -432,20 +432,21 @@ group( 'Import: rights', static function () {
 } );
 
 group( 'Import: another plugin does it', static function () {
-	$none = array( 'found' => 0, 'readable' => true, 'running' => false, 'done' => false, 'complete' => false, 'moved' => 0, 'left' => 0 );
+	$none = array( 'found' => 0, 'plugins' => array(), 'readable' => true, 'running' => false, 'done' => false, 'complete' => false, 'moved' => 0, 'left' => 0 );
 	same( 'nothing there', array( $none, $none + array( 'ok' => false ) ), array( form_vault_import_status(), form_vault_import_step() ) );
 	for ( $i = 1; $i <= 250; $i++ ) {
 		old_entry( $i, array( 'Name' => "Person $i", 'Email' => "p$i@example.com" ), gmdate( 'Y-m-d H:i:s', time() - $i * DAY_IN_SECONDS ) );
 	}
 	update_option( 'dfv_onboarding_pending', 1 );
 	update_option( 'active_plugins', array( 'sb_divi_contact_form_db/sb_divi_contact_form_db.php' ) );
-	same( 'only looking starts nothing', array( array( 'found' => 250 ) + $none, 0 ), array( form_vault_import_status(), count( rows() ) ) );
-	same( 'the first piece', array_replace( $none, array( 'found' => 250, 'running' => true, 'moved' => 200, 'ok' => true ) ), form_vault_import_step() );
+	$have = array( 'found' => 250, 'plugins' => array( 'Divi Contact Form DB' ) );
+	same( 'only looking starts nothing', array( array_replace( $none, $have ), 0 ), array( form_vault_import_status(), count( rows() ) ) );
+	same( 'the first piece', array_replace( $none, $have, array( 'running' => true, 'moved' => 200, 'ok' => true ) ), form_vault_import_step() );
 	$GLOBALS['locks']['dfv_import'] = time();
 	same( 'in another window at the same time: not now', array( false, 200 ), array( form_vault_import_step()['ok'], count( rows() ) ) );
 	unset( $GLOBALS['locks']['dfv_import'] );
 	$end = form_vault_import_step();
-	same( 'the last one', array_replace( $none, array( 'found' => 250, 'done' => true, 'complete' => true, 'moved' => 250, 'ok' => true ) ), $end );
+	same( 'the last one', array_replace( $none, $have, array( 'done' => true, 'complete' => true, 'moved' => 250, 'ok' => true ) ), $end );
 	same( 'the same when asked later', array_diff_key( $end, array( 'ok' => 1 ) ), form_vault_import_status() );
 	same( 'the offer in wp-admin is gone, the old plugin is the work of the other plugin', array( false, 1 ), array( get_option( 'dfv_onboarding_pending' ), count( get_option( 'active_plugins' ) ) ) );
 	old_entry( 300, array( 'Name' => 'Late' ) );
@@ -487,4 +488,198 @@ group( 'The end of an import', static function () {
 	}
 	$GLOBALS['wpdb']->fail = array();
 	same( 'nobody is told that it is complete', 4, $GLOBALS['ended'] );
+} );
+
+/** The tables of "Advanced CF7 DB". */
+function cf7db_tables() {
+	$GLOBALS['wpdb']->query( 'CREATE TABLE wp_cf7_vdata ( id INTEGER PRIMARY KEY, created TEXT )' );
+	$GLOBALS['wpdb']->query( 'CREATE TABLE wp_cf7_vdata_entry ( id INTEGER PRIMARY KEY AUTOINCREMENT, cf7_id INTEGER, data_id INTEGER, name TEXT, value TEXT )' );
+	$GLOBALS['wpdb']->query( "INSERT INTO wp_posts ( ID, post_type, post_status, post_title ) VALUES ( 12, 'wpcf7_contact_form', 'publish', 'Contact form 1' )" );
+}
+
+/**
+ * One entry of it, as version 2.1.8 saves it at this moment (GMT). $more: form, own = other values for its own fields (null =
+ * none), created = another time or null for no line, codes = as version 1.8.7: HTML codes, and the "local" time is GMT.
+ */
+function cf7db_entry( $id, $fields, $gmt = '2024-03-01 01:30:00', $more = array() ) {
+	$more += array( 'form' => 12, 'own' => array(), 'created' => $gmt, 'codes' => false );
+	$codes = static function ( $t ) { return htmlspecialchars( $t, ENT_COMPAT, 'UTF-8' ); };
+	if ( null !== $more['created'] ) {
+		$GLOBALS['wpdb']->query( $GLOBALS['wpdb']->prepare( 'INSERT INTO wp_cf7_vdata VALUES ( %d, %s )', $id, $more['created'] ) );
+	}
+	$own = array( 'submit_time' => $more['codes'] ? $gmt : get_date_from_gmt( $gmt ), 'submit_ip' => '198.51.100.7' );
+	foreach ( $fields + array_filter( $more['own'] + $own, 'is_string' ) as $name => $value ) {
+		$value = is_array( $value ) ? implode( "\n", $value ) : $value;
+		$GLOBALS['wpdb']->query( $GLOBALS['wpdb']->prepare( 'INSERT INTO wp_cf7_vdata_entry ( cf7_id, data_id, name, value ) VALUES ( %d, %d, %s, %s )', $more['form'], $id, $codes( $name ), $more['codes'] ? $codes( $value ) : $value ) );
+	}
+}
+
+/** Everything in both tables. */
+function cf7db_all() {
+	return array( $GLOBALS['wpdb']->get_results( 'SELECT * FROM wp_cf7_vdata' ), $GLOBALS['wpdb']->get_results( 'SELECT * FROM wp_cf7_vdata_entry' ) );
+}
+
+group( 'Import from Advanced CF7 DB: one entry', static function () {
+	cf7db_tables();
+	cf7db_entry( 7, array( 'your-name' => "Nur'Aisyah", 'Your-Email' => 'aisyah@example.com', '电话' => '0123', 'topic' => array( 'Price', 'Visit' ), 'your-message' => "Line 1\nLine 2 \"quoted\" C:\\temp", 'empty' => '', '_wpcf7_container_post' => '5', 'g-recaptcha-response' => 'xyz', '_double' => '1' ), '2024-03-01 01:30:00', array( 'own' => array( 'submit_user_id' => '7' ) ) );
+	$before = cf7db_all();
+	press();
+	$r = rows()[0];
+	same( 'every field with the name that a new enquiry has, nothing of the protection against robots', array( 'your-name' => "Nur'Aisyah", 'your-email' => 'aisyah@example.com', '电话' => '0123', 'topic' => "Price\nVisit", 'your-message' => "Line 1\nLine 2 \"quoted\" C:\\temp", 'empty' => '', 'double' => '1', '_legacy_ref' => 'cf7db:advanced-cf7-db:7' ), $r['fields'] );
+	same( 'date, form, IP address, user', array( '2024-03-01 01:30:00', '12', 'Contact form 1', '198.51.100.7', '7', 'read', 'legacy' ), array_map( 'strval', array( $r['submitted_at'], $r['form_id'], $r['form_name'], $r['ip'], $r['user_id'], $r['status'], $r['source'] ) ) );
+	same( 'nothing is changed in the old tables', $before, cf7db_all() );
+	lead( array( 'your-name' => 'Ben' ), array( 'source' => 'cf7', 'form_id' => '12', 'form_name' => 'Contact form 1' ) );
+	same( 'old and new enquiries of a form stand together', array( 12 => 'Contact form 1' ), DFV_Store::forms() );
+	same( 'nobody knows about its email', 'ask', DFV_Marks::state( DFV_Store::get( 1 ) ) );
+} );
+
+group( 'Import from Advanced CF7 DB: when it was', static function () {
+	cf7db_tables();
+	$one = array( 'your-name' => 'Ann' );
+	cf7db_entry( 1, $one + array( 'm' => 'version 2.1.8' ), '2024-03-01 17:30:00' );
+	cf7db_entry( 2, $one + array( 'm' => 'version 1.8.7' ), '2022-02-03 17:47:50', array( 'codes' => true ) );
+	cf7db_entry( 3, $one + array( 'm' => 'some seconds later' ), '2022-02-03 17:47:50', array( 'codes' => true, 'created' => '2022-02-03 17:48:31' ) );
+	cf7db_entry( 4, $one + array( 'm' => 'from a file' ), '2020-05-01 02:00:00', array( 'created' => '2024-06-01 03:00:00' ) );
+	cf7db_entry( 5, $one + array( 'm' => 'no time of its own' ), '2024-03-02 01:00:00', array( 'own' => array( 'submit_time' => null ) ) );
+	cf7db_entry( 6, $one + array( 'm' => 'broken time' ), '2024-03-03 01:00:00', array( 'own' => array( 'submit_time' => '03/03/2024 9am' ) ) );
+	cf7db_entry( 7, $one + array( 'm' => 'no line in the first table' ), '2024-03-04 01:00:00', array( 'created' => null ) );
+	cf7db_entry( 8, $one + array( 'm' => 'no time at all' ), '2024-03-04 01:00:00', array( 'created' => null, 'own' => array( 'submit_time' => null ) ) );
+	press();
+	same( 'the moment of each one, GMT', array( '2024-03-01 17:30:00', '2022-02-03 17:47:50', '2022-02-03 17:48:31', '2020-05-01 02:00:00', '2024-03-02 01:00:00', '2024-03-03 01:00:00', '2024-03-04 01:00:00', '1970-01-01 00:00:00' ), array_column( rows(), 'submitted_at' ) );
+	same( 'all eight, the one without a line in the first table too', 1, preg_match( '/8 of 8/', import_notice() ) );
+	same( 'the clean-up does not count the one without a date', 1, DFV_Store::count_older( gmdate( 'Y-m-d H:i:s', strtotime( '2021-01-01 UTC' ) ) ) );
+} );
+
+group( 'Import from Advanced CF7 DB: codes of HTML', static function () {
+	cf7db_tables();
+	cf7db_entry( 1, array( 'a&b' => 'Tan & Sons', 'm' => "5 < 6 \"x\" it's" ), '2022-02-03 01:00:00', array( 'codes' => true ) );
+	cf7db_entry( 2, array( 'm' => 'Tan &amp; Sons &#039;x&#039;' ) ); // Version 1.8.7 with PHP 8.1.
+	cf7db_entry( 3, array( 'm' => 'I wrote &amp; and <b>' ) );      // A newer version: this is what the visitor wrote.
+	cf7db_entry( 4, array( 'm' => 'R&D &lt;3' ) );
+	press();
+	same( 'only what that plugin made is turned back', array( array( 'ab' => 'Tan & Sons', 'm' => "5 < 6 \"x\" it's" ), array( 'm' => "Tan & Sons 'x'" ), array( 'm' => 'I wrote &amp; and <b>' ), array( 'm' => 'R&D &lt;3' ) ), array_map( static function ( $r ) { return array_diff_key( $r['fields'], array( '_legacy_ref' => 1 ) ); }, rows() ) );
+} );
+
+group( 'Import from Advanced CF7 DB: entries that are not normal', static function () {
+	cf7db_tables();
+	settings( array( 'store_ip' => false ) );
+	cf7db_entry( 1, array( 'your-name' => '', 'm' => ' ' ) );
+	cf7db_entry( 2, array( 'm' => 'form is gone' ), '2024-03-01 01:30:00', array( 'form' => 99 ) );
+	cf7db_entry( 3, array( 'm' => 'form is a page now' ), '2024-03-02 01:30:00', array( 'form' => 13 ) );
+	$GLOBALS['wpdb']->query( "INSERT INTO wp_posts ( ID, post_type, post_status, post_title ) VALUES ( 13, 'page', 'draft', 'Secret plan' )" );
+	$GLOBALS['wpdb']->query( "INSERT INTO wp_cf7_vdata VALUES ( 4, '2024-03-02 01:30:00' )" ); // Without a field: that plugin does not show it either.
+	press();
+	same( 'one is empty, two are there', array( 2, 1 ), array( count( rows() ), preg_match( '/2 of 3.*1 not copied, because there is no text/', import_notice() ) ) );
+	same( 'name of a form that is not there', array( 'Form 99', 'Form 13' ), array_column( rows(), 'form_name' ) );
+	same( 'no IP address when the settings say so', array( '', '' ), array_map( 'strval', array_column( rows(), 'ip' ) ) );
+	settings( array() );
+	cf7db_entry( 5, array( 'm' => 'two addresses' ), '2024-03-02 01:30:00', array( 'own' => array( 'submit_ip' => 'unknown, 198.51.100.9, 10.0.0.1' ) ) );
+	cf7db_entry( 6, array( 'm' => 'no address' ), '2024-03-02 02:30:00', array( 'own' => array( 'submit_ip' => '<b>' ) ) );
+	press();
+	same( 'the first real address', array( '198.51.100.9', '' ), array_slice( array_map( 'strval', array_column( rows(), 'ip' ) ), 2 ) );
+} );
+
+group( 'Import from Advanced CF7 DB: many, the button, and again', static function () {
+	cf7db_tables();
+	$GLOBALS['wpdb']->query( 'BEGIN' );
+	for ( $i = 1; $i <= 450; $i++ ) {
+		cf7db_entry( $i * 2, array( 'your-name' => "Person $i", 'your-email' => "p$i@example.com" ), gmdate( 'Y-m-d H:i:s', time() - $i * DAY_IN_SECONDS ) );
+	}
+	$GLOBALS['wpdb']->query( 'COMMIT' );
+	update_option( 'dfv_onboarding_pending', 1 );
+	$GLOBALS['user']['caps'] = array( 'manage_options' );
+	$offer                   = import_notice();
+	same( 'the offer names the plugin and the number', array( 1, 0, 0 ), array( preg_match( '/The old plugin "Advanced CF7 DB" saved 450 enquiries here\./', $offer ), substr_count( $offer, 'Divi' ), substr_count( $offer, 'switched off' ) ) );
+	same( 'no word about files when there are none', 0, substr_count( $offer, 'advanced-cf7-upload' ) );
+	mkdir( ABSPATH . 'wp-content/uploads/advanced-cf7-upload', 0777, true );
+	same( 'with files: keep the folder', 1, substr_count( import_notice(), 'keep the folder uploads/advanced-cf7-upload' ) );
+	wipe( ABSPATH . 'wp-content/uploads' );
+	update_option( 'active_plugins', array( 'advanced-cf7-db/advanced-cf7-db.php', 'sb_divi_contact_form_db/sb_divi_contact_form_db.php', 'contact-form-7/wp-contact-form-7.php' ) );
+	same( 'it is on: the offer says that it will be switched off', 1, substr_count( import_notice(), 'the old plugin is switched off' ) );
+	press( 1 );
+	same( 'the first piece', array( 200, true, 1 ), array( count( rows() ), DFV_Import::state()['running'], substr_count( import_part(), 'Copying: 200 of 450.' ) ) );
+	$GLOBALS['wpdb']->fail = array( 'cf7_vdata WHERE id IN' => 'error' );
+	press( 1 );
+	same( 'the database does not answer: nothing more, and no wrong date', array( 200, 1 ), array( count( rows() ), preg_match( '/did not answer/', import_notice() ) ) );
+	$GLOBALS['wpdb']->fail = array( 'SELECT cf7_id, data_id' => 'empty' );
+	press( 1 );
+	same( 'an empty answer is not the end', array( 200, true ), array( count( rows() ), DFV_Import::state()['running'] ) );
+	$GLOBALS['wpdb']->fail = array( 'SELECT DISTINCT data_id' => 'empty' );
+	press( 1 );
+	same( 'the same for the numbers', array( 200, true ), array( count( rows() ), DFV_Import::state()['running'] ) );
+	$GLOBALS['wpdb']->fail = array();
+	get_transient( 'dfv_import_result' ) && import_notice();
+	press();
+	same( 'all of them, each once', array( 450, 450 ), array( count( rows() ), count( array_unique( array_map( static function ( $r ) { return $r['fields']['_legacy_ref']; }, rows() ) ) ) ) );
+	same( 'it says so, and only this old plugin is off', array( 1, array( 'sb_divi_contact_form_db/sb_divi_contact_form_db.php', 'contact-form-7/wp-contact-form-7.php' ) ), array( preg_match( '/450 of 450.*The old plugin is switched off now/', import_notice() ), get_option( 'active_plugins' ) ) );
+	DFV_Store::delete( rows()[0]['id'] );
+	cf7db_entry( 1000, array( 'your-name' => 'New one' ) );
+	press();
+	same( 'again: only the new one, and the deleted one stays away', array( 450, 1 ), array( count( rows() ), preg_match( '/450 of 451.*not copied again: 1\. New now: 1/', import_notice() ) ) );
+} );
+
+group( 'Import from Advanced CF7 DB: while both plugins were on', static function () {
+	cf7db_tables();
+	$now = gmdate( 'Y-m-d H:i:s' );
+	lead( array( 'your-name' => 'Ann', 'topic' => array( 'Price', 'Visit, today' ), 'm' => "Hello\nyou" ), array( 'source' => 'cf7', 'form_id' => '12' ) );
+	cf7db_entry( 1, array( 'your-name' => 'Ann', 'topic' => array( 'Price', 'Visit, today' ), 'm' => "Hello\nyou" ), $now );
+	cf7db_entry( 2, array( 'your-name' => 'Ann', 'topic' => array( 'Price' ), 'm' => 'Another one' ), $now );
+	press();
+	same( 'the same enquiry is not there twice', array( 'cf7', 'legacy' ), array_column( rows(), 'source' ) );
+} );
+
+group( 'Import: two old plugins', static function () {
+	cf7db_tables();
+	for ( $i = 1; $i <= 3; $i++ ) {
+		old_entry( $i, array( 'Name' => "D$i" ), "2024-03-0$i 09:30:00" );
+		cf7db_entry( $i, array( 'name' => "C$i" ), "2023-03-0$i 01:30:00" );
+	}
+	update_option( 'dfv_onboarding_pending', 1 );
+	$plugins = array( 'advanced-cf7-db/advanced-cf7-db.php', 'sb_divi_contact_form_db/sb_divi_contact_form_db.php' );
+	update_option( 'active_plugins', $plugins );
+	$GLOBALS['user']['caps'] = array( 'manage_options' );
+	same( 'the offer names both', 1, preg_match( '/"Divi Contact Form DB" saved 3 enquiries here\. The old plugin "Advanced CF7 DB" saved 3 enquiries here\./', import_notice() ) );
+	same( 'both are in the numbers', array( 6, array( 'Divi Contact Form DB', 'Advanced CF7 DB' ) ), array( form_vault_import_status()['found'], form_vault_import_status()['plugins'] ) );
+	$GLOBALS['ended'] = 0;
+	add_action( 'form_vault_import_complete', static function () { $GLOBALS['ended']++; } );
+	press( 1 );
+	$s = form_vault_import_status();
+	same( 'the first one is done: it goes on', array( array( 'D1', 'D2', 'D3' ), true, false, false, 3, 0 ), array( names(), $s['running'], $s['done'], $s['complete'], $s['moved'], $GLOBALS['ended'] ) );
+	old_entry( 4, array( 'Name' => 'D4' ), '2024-03-04 09:30:00' ); // One that came to the first one in the meantime.
+	$pages = press();
+	same( 'one click for all, the late one too', array( array( 'D1', 'D2', 'D3', 'C1', 'C2', 'C3', 'D4' ), 2, 1 ), array( names(), $pages, $GLOBALS['ended'] ) );
+	same( 'both are off', array( 1, array() ), array( preg_match( '/7 of 7/', import_notice() ), get_option( 'active_plugins' ) ) );
+	$s = form_vault_import_status();
+	same( 'complete', array( 7, true, true, 7, 0 ), array( $s['found'], $s['done'], $s['complete'], $s['moved'], $s['left'] ) );
+	press();
+	same( 'again: nothing twice', 7, count( rows() ) );
+	$GLOBALS['wpdb']->query( 'DELETE FROM wp_posts' );
+	same( 'the old entries of one are deleted: still complete', array( 3, true ), array( form_vault_import_status()['found'], form_vault_import_status()['complete'] ) );
+} );
+
+group( 'Import: an old plugin that nobody knew at the time of the first import', static function () {
+	old_entry( 1, array( 'Name' => 'D1' ) );
+	old_entry( 2, array( 'Name' => 'D2' ) );
+	press();
+	$state = get_option( 'dfv_import_state' );
+	unset( $state['ends'] ); // As version 2.1.0 saved it.
+	update_option( 'dfv_import_state', $state );
+	same( 'the update alone changes nothing', array( true, true, 2 ), array( form_vault_import_status()['done'], form_vault_import_status()['complete'], form_vault_import_status()['moved'] ) );
+	cf7db_tables();
+	cf7db_entry( 1, array( 'name' => 'C1' ) );
+	$s = form_vault_import_status();
+	same( 'now there is more to do, and what was moved counts', array( 3, false, false, 2 ), array( $s['found'], $s['done'], $s['complete'], $s['moved'] ) );
+	same( 'the settings offer it', 1, substr_count( import_part(), 'Advanced CF7 DB&quot; saved 1 enquiry here' ) );
+	press();
+	same( 'only the new one is copied', array( array( 'D1', 'D2', 'C1' ), 1 ), array( names(), preg_match( '/3 of 3.*New now: 1/', import_notice() ) ) );
+	same( 'complete', true, form_vault_import_status()['complete'] );
+	$GLOBALS['wpdb']->fail = array( 'COUNT( DISTINCT data_id )' => 'error' );
+	same( 'the database does not answer: it says so', array( false, false ), array( form_vault_import_status()['readable'], form_vault_import_status()['complete'] ) );
+} );
+
+group( 'Import: only one of the two tables', static function () {
+	cf7db_tables();
+	cf7db_entry( 1, array( 'name' => 'C1' ) );
+	$GLOBALS['wpdb']->query( 'DROP TABLE wp_cf7_vdata' );
+	same( 'nothing is offered', 0, form_vault_import_status()['found'] );
 } );

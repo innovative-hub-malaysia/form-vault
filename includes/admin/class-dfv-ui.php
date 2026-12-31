@@ -1,7 +1,7 @@
 <?php
 /**
- * The look of the screens in wp-admin, the same as in GuardNgin: signs, words, the frame of a page, the short message
- * after a click.
+ * What all screens in wp-admin have in common: the menu, and the look, the same as in GuardNgin: signs, words, the frame of
+ * a page, the short message after a click.
  *
  * @package FormVault
  */
@@ -20,7 +20,38 @@ class DFV_UI {
 	 * Hooks.
 	 */
 	public static function init() {
+		// Late, so that the menu of another plugin is there already: WordPress names a screen after the menu above it.
+		add_action( 'admin_menu', array( __CLASS__, 'menu' ), 20 );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
+	}
+
+	/**
+	 * The three screens. The number is how many enquiries nobody has opened yet.
+	 */
+	public static function menu() {
+		if ( current_user_can( DFV_Admin_List::CAP ) ) {
+			DFV_Marks::fold();
+		}
+		$new   = DFV_Store::count( array( 'status' => 'new', 'is_spam' => DFV_Store::LEAD ) );
+		$badge = $new > 0 ? ' <span class="awaiting-mod count-' . (int) $new . '"><span class="pending-count">' . (int) $new . '</span></span>' : '';
+		$list  = __( 'Enquiries', 'form-vault' );
+
+		/**
+		 * Put the screens into the menu of another plugin that has Form Vault inside. The addresses of the screens stay.
+		 *
+		 * @param string $parent Slug of that menu, as in add_menu_page(). It must be there before admin_menu, priority 20.
+		 *                       Empty = a menu of its own.
+		 */
+		$parent = (string) apply_filters( 'form_vault_menu_parent', '' );
+		if ( '' === $parent ) {
+			$parent = DFV_Admin_List::MENU_SLUG;
+			add_menu_page( __( 'Form Vault', 'form-vault' ), __( 'Form Vault', 'form-vault' ) . $badge, DFV_Admin_List::CAP, $parent, array( 'DFV_Admin_List', 'render' ), 'dashicons-archive', 58 );
+		} else {
+			$list .= $badge;
+		}
+		add_submenu_page( $parent, __( 'Enquiries', 'form-vault' ), $list, DFV_Admin_List::CAP, DFV_Admin_List::MENU_SLUG, array( 'DFV_Admin_List', 'render' ) );
+		add_submenu_page( $parent, __( 'Numbers', 'form-vault' ), __( 'Numbers', 'form-vault' ), DFV_Admin_Analytics::CAP, DFV_Admin_Analytics::MENU_SLUG, array( 'DFV_Admin_Analytics', 'render' ) );
+		add_submenu_page( $parent, __( 'Settings', 'form-vault' ), __( 'Settings', 'form-vault' ), DFV_Settings_Page::CAP, DFV_Settings_Page::MENU_SLUG, array( 'DFV_Settings_Page', 'render' ) );
 	}
 
 	/**

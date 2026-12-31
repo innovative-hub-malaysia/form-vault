@@ -27,26 +27,18 @@ defined( 'ABSPATH' ) || exit;
  * wp-admin (dfv-submissions, dfv-analytics, dfv-settings) and the value divi_form_vault in GA4. Do not rename them.
  */
 
-// Before the check below, because a copy that does not work must also protect the leads. See the class.
-require_once __DIR__ . '/includes/class-dfv-copies.php';
-DFV_Copies::init();
-
-// Another copy works already. Nothing with a name may be declared in this file: PHP would do that before this line.
+// Another copy works already? It stays so, and this one does nothing more. Nothing with a name may be declared in this
+// file: PHP would do that before this line, and then a second copy would be a fatal error.
 if ( defined( 'DFV_VERSION' ) ) {
+	require_once __DIR__ . '/includes/class-dfv-copies.php'; // Also a copy that does not work protects the enquiries.
+	DFV_Copies::init();
 	return;
 }
 
-define( 'DFV_VERSION', '2.1.0' );
+// Here is only what belongs to a plugin of its own: its file, its updates, switching it on and off. The rest starts in
+// boot.php, which another plugin can load from its own folder. See "Inside another plugin" in README.md.
 define( 'DFV_PLUGIN_FILE', __FILE__ );
-define( 'DFV_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
-define( 'DFV_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
-define( 'DFV_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
-
-require_once DFV_PLUGIN_DIR . 'includes/functions.php';
-
-// The installer owns the table schema + its version; it is used by both the
-// activation hook and the runtime upgrade check, so load it unconditionally.
-require_once DFV_PLUGIN_DIR . 'includes/class-dfv-install.php';
+require_once __DIR__ . '/includes/boot.php';
 
 /**
  * Updates - loaded first, independent of any form plugin, so a new GitHub
@@ -80,24 +72,5 @@ register_deactivation_hook(
 	static function () {
 		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-deactivator.php';
 		DFV_Deactivator::deactivate();
-	}
-);
-
-/**
- * Boot the plugin on `after_setup_theme` - deliberately NOT `plugins_loaded`.
- *
- * When Divi ships as the active theme (the common case), its builder constants
- * (ET_BUILDER_VERSION / ET_CORE_VERSION) and functions are only defined once
- * the theme loads, which happens after `plugins_loaded`. Booting at
- * `after_setup_theme` means the check for Divi sees it whether it
- * arrives as a theme (incl. white-labelled / renamed) or as the Divi Builder
- * plugin. This still runs well before `init` / `admin_menu`, so every module we
- * register lands in time.
- */
-add_action(
-	'after_setup_theme',
-	static function () {
-		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-plugin.php';
-		DFV_Plugin::instance();
 	}
 );
