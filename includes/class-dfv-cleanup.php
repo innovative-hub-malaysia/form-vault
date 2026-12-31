@@ -10,6 +10,10 @@
  *   - when old leads appear that were not there the day before (an import, a table from a backup),
  *   - when the clean-up did not run for some days (an old backup of the whole database, the plugin was switched off).
  *
+ * A website with few visitors has such days all the time, and its old leads must go too. So days without a clean-up
+ * start no new wait while one runs and in the 30 days after it, unless they are more than 30. And when a wait came from
+ * such days, the next deletion comes after it, unless this time it was more than twice as long. See too_long().
+ *
  * After the wait a lead goes on the day it gets too old. The notice says that too.
  *
  * Form Vault stores no uploaded files. A lead has only the name of a file, so there is no file to delete with it, and
@@ -34,6 +38,7 @@ class DFV_Cleanup {
 	 *   limit  leads from before this moment were too old at the last clean-up (GMT), empty when years is 0
 	 *   rest   how many of them were still there after it
 	 *   ran    Unix time of the last clean-up
+	 *   gap    seconds without a clean-up that started this wait, 0 = something else did, or a deletion came after it
 	 */
 	const PLAN_OPTION = 'dfv_delete_plan';
 
@@ -43,7 +48,7 @@ class DFV_Cleanup {
 	/** Days between the notice and the first deletion. */
 	const WAIT_DAYS = 30;
 
-	/** Days without a clean-up that are normal on a website with few visitors. */
+	/** Days without a clean-up that never start a wait. */
 	const GAP_DAYS = 3;
 
 	/** Rows per day, leads and form tests together. Many old leads go in pieces, so that no website gets slow. */
@@ -74,19 +79,38 @@ class DFV_Cleanup {
 			self::wait();
 		} elseif ( $years !== $plan['years'] ) {
 			$rest = $plan['rest'];
-			self::save_plan( $plan['start'], $plan['ran'] );
+			self::save_plan( $plan['start'], $plan['ran'], $plan['gap'] );
 			$plan = self::plan();
 			if ( $plan['rest'] > $rest ) {
-				self::save_plan( $plan['start'], $plan['ran'], $rest ); // These appeared since the last clean-up. It has to see that.
+				self::save_plan( $plan['start'], $plan['ran'], $plan['gap'], $rest ); // These appeared since the last clean-up. It has to see that.
 			}
 		}
 	}
 
 	/**
 	 * Announce: no deletion of leads in the next 30 days.
+	 *
+	 * @param int $gap Seconds without a clean-up before it.
 	 */
-	public static function wait() {
-		self::save_plan( time() + self::WAIT_DAYS * DAY_IN_SECONDS, time() );
+	public static function wait( $gap = 0 ) {
+		self::save_plan( time() + self::WAIT_DAYS * DAY_IN_SECONDS, time(), $gap );
+	}
+
+	/**
+	 * Was the time without a clean-up so long that the leads need a new wait?
+	 *
+	 * It cannot go on for ever: each new wait before a deletion needs a time that is twice as long as the last one.
+	 *
+	 * @param array $plan Plan.
+	 * @param int   $gap  Seconds without a clean-up.
+	 * @return bool
+	 */
+	protected static function too_long( $plan, $gap ) {
+		$wait = self::WAIT_DAYS * DAY_IN_SECONDS;
+		if ( $plan['start'] > time() + $wait ) {
+			return true; // No wait is that long. The clock of the server was wrong.
+		}
+		return $gap > max( self::GAP_DAYS * DAY_IN_SECONDS, time() <= $plan['start'] + $wait ? $wait : 0, 2 * $plan['gap'] );
 	}
 
 	/**
@@ -94,15 +118,16 @@ class DFV_Cleanup {
 	 *
 	 * @param int      $start Unix time of the first deletion.
 	 * @param int      $ran   Unix time of the last clean-up.
+	 * @param int      $gap   Seconds without a clean-up that started the wait.
 	 * @param int|null $rest  Leads that are too old already. Null = count them.
 	 */
-	protected static function save_plan( $start, $ran, $rest = null ) {
+	protected static function save_plan( $start, $ran, $gap = 0, $rest = null ) {
 		$years = self::years();
 		$limit = $years ? self::limit( $years, time() ) : '';
 		if ( null === $rest ) {
 			$rest = $years ? DFV_Store::count_older( $limit ) : 0;
 		}
-		update_option( self::PLAN_OPTION, compact( 'years', 'start', 'limit', 'rest', 'ran' ) );
+		update_option( self::PLAN_OPTION, compact( 'years', 'start', 'limit', 'rest', 'ran', 'gap' ) );
 	}
 
 	/**
@@ -115,7 +140,7 @@ class DFV_Cleanup {
 		if ( ! is_array( $plan ) ) {
 			return null;
 		}
-		foreach ( array( 'years', 'start', 'rest', 'ran' ) as $key ) {
+		foreach ( array( 'years', 'start', 'rest', 'ran', 'gap' ) as $key ) {
 			if ( ! isset( $plan[ $key ] ) || ! is_int( $plan[ $key ] ) ) {
 				return null;
 			}
@@ -195,14 +220,16 @@ class DFV_Cleanup {
 			self::save_plan( $plan['start'], time() );
 			return;
 		}
-		if ( abs( time() - $plan['ran'] ) > self::GAP_DAYS * DAY_IN_SECONDS || DFV_Store::count_older( $plan['limit'] ) > $plan['rest'] ) {
-			self::wait(); // Nobody was told about these.
+		$gap = abs( time() - $plan['ran'] );
+		if ( self::too_long( $plan, $gap ) || DFV_Store::count_older( $plan['limit'] ) > $plan['rest'] ) {
+			self::wait( $gap ); // Nobody was told about these.
 			return;
 		}
 		if ( $plan['start'] <= time() ) {
 			self::write_log( DFV_Store::delete_older( self::limit( $plan['years'], time() ), $left - $gone ), 0 );
+			$plan['gap'] = 0;
 		}
-		self::save_plan( $plan['start'], time() );
+		self::save_plan( $plan['start'], time(), $plan['gap'] );
 	}
 
 	/**

@@ -127,6 +127,14 @@ did not run for more than 3 days (an old backup of the database, the plugin was
 switched off). A longer time needs no wait. Form Vault stores no uploaded
 files, only their names, so there are no files to delete with a lead.
 
+WordPress runs the clean-up only when somebody visits the website. With few
+visitors there are often more than 3 days between two of them, and the old leads
+must go there too. So days without a clean-up do not start a new wait
+
+- while a wait runs and in the 30 days after it, unless they are more than 30,
+- after a wait that came from such days, until the next deletion, unless they are
+  now more than twice as many as before that wait.
+
 ## Verification status (first site: 2026-07-28)
 
 The two launch gates are RESOLVED:

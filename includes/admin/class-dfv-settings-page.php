@@ -529,7 +529,7 @@ class DFV_Settings_Page {
 					),
 					array(
 						__( 'How long are leads kept?', 'form-vault' ),
-						__( '5 years, unless you choose another time on the Data & Privacy tab: 1 to 10 years, or "Keep until I delete them". Older leads are deleted for good, some every day. After an update, an import of old leads or the choice of a shorter time this starts only after 30 days, and a notice tells you before. Form tests are deleted after 30 days.', 'form-vault' ),
+						__( '5 years, unless you choose another time on the Data & Privacy tab: 1 to 10 years, or "Keep until I delete them". Older leads are deleted for good, some every day. After an update, an import of old leads, the choice of a shorter time or many days without a visitor, this starts only after 30 days, and a notice tells you before. Form tests are deleted after 30 days.', 'form-vault' ),
 					),
 					array(
 						__( 'What happens if the plugin is deleted?', 'form-vault' ),

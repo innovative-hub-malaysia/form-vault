@@ -34,6 +34,17 @@ function days_later( $days ) {
 	}, DFV_Cleanup::log() ) );
 }
 
+/** So many days go by without a clean-up. Everything that has a date gets older. */
+function nobody_comes( $days ) {
+	days_later( $days );
+	$plan = get_option( 'dfv_delete_plan' );
+	update_option( 'dfv_delete_plan', array(
+		'ran'   => $plan['ran'] - $days * DAY_IN_SECONDS,
+		'limit' => $plan['years'] ? gmdate( 'Y-m-d H:i:s', strtotime( $plan['limit'] . ' UTC' ) - $days * DAY_IN_SECONDS ) : '',
+	) + $plan );
+	$GLOBALS['wpdb']->query( "UPDATE wp_dfv_submissions SET submitted_at = datetime( submitted_at, '-$days days' )" );
+}
+
 /** A person saves the tab Data & Privacy. */
 function choose( $years ) {
 	$GLOBALS['user']['caps'] = array( 'manage_options' );
@@ -212,7 +223,7 @@ group( 'Old leads appear later', static function () {
 	page_load();
 	do_action( 'dfv_cleanup' );
 	same( 'an old backup of the database: 30 days', array( 1, 30 ), array( count( left() ), wait_days() ) );
-	days_later( 31 );
+	days_later( 61 );
 	update_option( 'dfv_delete_plan', array( 'ran' => time() - 4 * DAY_IN_SECONDS ) + get_option( 'dfv_delete_plan' ) );
 	choose( 6 );
 	choose( 5 );
@@ -226,7 +237,7 @@ group( 'Old leads appear later', static function () {
 	choose( 6 );
 	do_action( 'dfv_cleanup' );
 	same( 'a longer time does not hide a new old lead', array( 1, 30 ), array( count( left() ), wait_days() ) );
-	days_later( 31 );
+	days_later( 61 );
 	update_option( 'dfv_delete_plan', array( 'ran' => time() - 4 * DAY_IN_SECONDS ) + get_option( 'dfv_delete_plan' ) );
 	choose( 7 );
 	choose( 8 );
@@ -265,6 +276,87 @@ group( 'Small pieces', static function () {
 	update_option( 'dfv_cleanup_log', array_fill( 0, 60, array( 'time' => 1, 'leads' => 1, 'tests' => 0 ) ) );
 	do_action( 'dfv_cleanup' );
 	same( 'the log stays short', array( 60, true ), array( count( DFV_Cleanup::log() ), DFV_Cleanup::log()[59]['time'] > 1 ) );
+} );
+
+group( 'Few visitors', static function () {
+	$first = array();
+	$left  = array();
+	$early = array();
+	foreach ( array( 1, 4, 10, 35, 60, 200 ) as $every ) {
+		$GLOBALS['wpdb']->query( 'DELETE FROM wp_dfv_submissions' );
+		delete_option( 'dfv_delete_plan' );
+		delete_option( 'dfv_cleanup_log' );
+		many( 1503 );
+		old_lead( '58 months' );
+		old_lead( '1 day' );
+		page_load();
+		$first[ $every ] = 0;
+		$early[ $every ] = 0;
+		for ( $day = $every; $day <= 1200; $day += $every ) {
+			nobody_comes( $every );
+			$before = count( rows() );
+			$start  = DFV_Cleanup::start();
+			do_action( 'dfv_cleanup' );
+			if ( count( rows() ) < $before ) {
+				$first[ $every ]  = $first[ $every ] ?: $day;
+				$early[ $every ] += $start > time() ? 1 : 0;
+			}
+		}
+		$left[ $every ] = count( rows() );
+	}
+	same( 'a clean-up every 1, 4, 10, 35, 60 or 200 days: the first deletion comes after one wait, or after two', array( 1 => 30, 4 => 32, 10 => 30, 35 => 70, 60 => 120, 200 => 400 ), $first );
+	same( 'no deletion while a wait runs', 0, array_sum( $early ) );
+	same( 'the leads that are too old are gone', array( 1 => 1, 4 => 1, 10 => 1, 35 => 1, 60 => 1, 200 => 5 ), $left );
+} );
+
+group( 'Off for a long time', static function () {
+	$GLOBALS['user']['caps'] = array( 'manage_options' );
+	$told = static function () {
+		return array( count( left() ), wait_days(), 1 === preg_match( '/on that day: 1\./', shown( 'do_action', 'admin_notices' ) ) );
+	};
+	old_lead( '6 years' );
+	page_load();
+	nobody_comes( 40 );
+	do_action( 'dfv_cleanup' );
+	same( 'switched off just after the installation: the wait starts again, with the notice', array( 1, 30, true ), $told() );
+	nobody_comes( 5 );
+	do_action( 'dfv_cleanup' );
+	same( 'the wait goes on, it does not start again', array( 1, 25, true ), $told() );
+	nobody_comes( 26 );
+	do_action( 'dfv_cleanup' );
+	same( 'then the lead goes', 0, count( left() ) );
+
+	// A daily website for months, then a backup from 8 months ago is put back: all of its dates are old.
+	nobody_comes( 100 );
+	update_option( 'dfv_delete_plan', array( 'ran' => time() ) + get_option( 'dfv_delete_plan' ) );
+	old_lead( '58 months' );
+	nobody_comes( 240 );
+	do_action( 'dfv_cleanup' );
+	same( 'an old backup: one wait, with the notice', array( 1, 30, true ), $told() );
+	nobody_comes( 31 );
+	do_action( 'dfv_cleanup' );
+	same( 'then the lead goes, only one wait', 0, count( left() ) );
+
+	// This backup was made while a wait ran, and that wait came from a short time without a clean-up.
+	nobody_comes( 70 );
+	update_option( 'dfv_delete_plan', array( 'ran' => time() - 5 * DAY_IN_SECONDS ) + get_option( 'dfv_delete_plan' ) );
+	do_action( 'dfv_cleanup' );
+	same( '5 days without a clean-up: a wait', 30, wait_days() );
+	old_lead( '58 months' );
+	nobody_comes( 240 );
+	do_action( 'dfv_cleanup' );
+	same( 'an old backup from the time of a wait: a new wait, with the notice', array( 1, 30, true ), $told() );
+	nobody_comes( 240 );
+	do_action( 'dfv_cleanup' );
+	same( 'nobody comes for the same time again: now the lead goes', 0, count( left() ) );
+
+	nobody_comes( -700 );
+	old_lead( '6 years' );
+	do_action( 'dfv_cleanup' );
+	same( 'the clock of the server was two years ahead: a normal wait', array( 1, 30, true ), $told() );
+	nobody_comes( -700 );
+	do_action( 'dfv_cleanup' );
+	same( 'also when it happens again', 30, wait_days() );
 } );
 
 group( 'Import of old leads', static function () {
