@@ -81,6 +81,36 @@ same( 'the last one deleted, delete all data on: a person wanted that', array( '
 $r = site( $dir, array( 'active' => array(), 'delete' => $new, 'deleted_before' => 'another/another.php', 'purge' => true ) );
 same( 'the same, together with another plugin', array( 'gone', false ), array( $r['leads'], $r['settings'] ) );
 
+// Another plugin has Form Vault inside. The single one is deleted, with "Delete all data on uninstall" on.
+$other = 'other/other.php';
+put_copy( "$dir/other", 'vault' );
+rename( "$dir/other/vault/vault.php", "$dir/other/vault/form-vault.php" );
+file_put_contents( "$dir/$other", "<?php\nrequire_once __DIR__ . '/vault/form-vault.php';\n" );
+$stay = array( 1, true );
+foreach ( array(
+	'switched on'                             => array( array( $other ), $other, $stay ),
+	'switched on, it did not write the option' => array( array( $other ), null, $stay ),
+	'switched off'                            => array( array(), $other, $stay ),
+	'on, and it is the only one that works'   => array( array( $other, $new ), $other, $stay ),
+	'the option names the single one itself'  => array( array(), $new, array( 'gone', false ) ),
+	'the option is broken'                    => array( array(), array( 'x' ), array( 'gone', false ) ),
+	'the option is empty'                     => array( array(), '', array( 'gone', false ) ),
+) as $name => $one ) {
+	$r = site( $dir, array( 'active' => $one[0], 'delete' => $new, 'purge' => true ) + ( null === $one[1] ? array() : array( 'home' => $one[1] ) ) );
+	same( "inside another plugin, $name", $one[2], array( $r['leads'], $r['settings'] ) );
+}
+put_copy( $dir, 'divi-form-vault' );
+rename( "$dir/form-vault", "$dir1/keep" );
+$r = site( $dir, array( 'active' => array(), 'delete' => $old, 'purge' => true, 'home' => $other ) );
+same( 'the same for the old folder', $stay, array( $r['leads'], $r['settings'] ) );
+rename( "$dir1/keep", "$dir/form-vault" );
+wipe( "$dir/divi-form-vault" );
+$r = site( $dir, array( 'active' => array( $new ), 'delete' => $new, 'purge' => true ) );
+same( 'the one that is deleted works in this moment, and no other plugin has it: a person wanted that', array( 'gone', false ), array( $r['leads'], $r['settings'] ) );
+wipe( "$dir/other" );
+$r = site( $dir, array( 'active' => array(), 'delete' => $new, 'purge' => true, 'home' => $other ) );
+same( 'the other plugin was deleted: a person wanted that', array( 'gone', false ), array( $r['leads'], $r['settings'] ) );
+
 // GitHub does not answer the question for the latest release: no update then. The source archive of a tag or a branch
 // has another main file than an old website.
 put_copy( $dir, 'divi-form-vault' );

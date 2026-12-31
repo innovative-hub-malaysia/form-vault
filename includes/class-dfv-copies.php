@@ -8,7 +8,8 @@
  *
  *   - the copy that WordPress loads first works, the other one stops at the top of its main file,
  *   - wp-admin says which copy can be switched off,
- *   - deleting one copy never deletes the leads as long as the other one is still there.
+ *   - deleting one copy never deletes the leads as long as the other one is still there, or another plugin that has
+ *     Form Vault inside.
  *
  * This file is loaded by every copy, also by one that does not work. So it needs nothing else of the plugin.
  *
@@ -29,6 +30,12 @@ if ( ! class_exists( 'DFV_Copies', false ) ) :
 		 */
 		const MAIN = 'form-vault.php';
 		const OLD  = 'divi-form-vault.php';
+
+		/**
+		 * Option: plugin file of another plugin that has Form Vault inside, for example "name/name.php". That plugin writes
+		 * it. Then the leads belong to it too, also while it is switched off.
+		 */
+		const HOME = 'form_vault_home';
 
 		/**
 		 * Hooks. Safe to call once per copy.
@@ -86,7 +93,26 @@ if ( ! class_exists( 'DFV_Copies', false ) ) :
 					return true;
 				}
 			}
-			return 'form-vault' !== $folder && is_dir( WP_PLUGIN_DIR . '/form-vault' );
+			return ( 'form-vault' !== $folder && is_dir( WP_PLUGIN_DIR . '/form-vault' ) ) || self::inside_another( $folder );
+		}
+
+		/**
+		 * Does another plugin have Form Vault inside, and does it stay when this folder is deleted? In doubt yes: leads that
+		 * are kept can be deleted later, the other way round is not possible.
+		 *
+		 * @param string $folder Folder that is deleted.
+		 * @return bool
+		 */
+		protected static function inside_another( $folder ) {
+			if ( defined( 'DFV_PLUGIN_FILE' ) ) {
+				$works = realpath( DFV_PLUGIN_FILE ); // The copy that works now.
+				$gone  = realpath( WP_PLUGIN_DIR . '/' . $folder );
+				if ( ! $works || ! $gone || 0 !== strpos( $works, $gone . DIRECTORY_SEPARATOR ) ) {
+					return true;
+				}
+			}
+			$home = get_option( self::HOME );
+			return is_string( $home ) && '' !== $home && dirname( $home ) !== $folder && is_file( WP_PLUGIN_DIR . '/' . $home );
 		}
 
 		/**

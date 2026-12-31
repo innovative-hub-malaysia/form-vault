@@ -3,7 +3,7 @@
  * One page load of a website, in a process of its own: loads the active plugins from a folder in their order, as
  * WordPress does, and prints what happened as JSON. Used by test-copies.php and test-zips.php.
  *
- *   php tests/site.php <plugins folder> '{"active":["a/a.php"],"activate":"b/b.php","delete":"b/b.php","purge":true}'
+ *   php tests/site.php <plugins folder> '{"active":["a/a.php"],"activate":"b/b.php","delete":"b/b.php","purge":true,"home":"c/c.php"}'
  *
  * @package FormVault
  */
@@ -67,6 +67,10 @@ $GLOBALS['wpdb']->query( 'CREATE TABLE wp_dfv_submissions ( id INTEGER PRIMARY K
 $GLOBALS['wpdb']->query( "INSERT INTO wp_dfv_submissions ( source, fields, status, submitted_at ) VALUES ( 'divi', '{\"name\":\"Ann\"}', 'new', '2026-01-01 00:00:00' )" );
 $GLOBALS['options']['dfv_db_version'] = '1.0.1';
 $GLOBALS['options']['dfv_settings']   = array( 'purge_on_uninstall' => ! empty( $todo['purge'] ), 'auto_update' => true );
+
+if ( isset( $todo['home'] ) ) {
+	$GLOBALS['options']['form_vault_home'] = $todo['home'];
+}
 
 /** WordPress includes a plugin inside a function. */
 function load_plugin( $file ) {

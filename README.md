@@ -216,6 +216,13 @@ end, also when nothing was new. When it brought new leads, the checked periods
 are forgotten, because these leads were never compared: check again from the
 beginning. So after this action, look at `unsent` and the periods again.
 
+## Inside another plugin
+
+A plugin that has Form Vault inside writes its own plugin file (`name/name.php`)
+in the option `form_vault_home`. As long as that file is there, deleting the
+single plugin Form Vault never deletes the leads, also with "Delete all data on
+uninstall" on and also while the other plugin is switched off.
+
 ## What is known about the email
 
 In the table, `is_spam` is 0 for a lead, 1 for spam and 2 for a form test. What

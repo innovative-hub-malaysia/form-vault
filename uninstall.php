@@ -14,7 +14,8 @@
 // Exit if not called by WordPress uninstall.
 defined( 'WP_UNINSTALL_PLUGIN' ) || exit;
 
-// Another copy of this plugin is still here (the old or the new folder): it goes on with the same leads and settings.
+// Another copy of this plugin is still here (the old or the new folder, or inside another plugin): it goes on with the
+// same leads and settings.
 require_once __DIR__ . '/includes/class-dfv-copies.php';
 // The own folder says which copy this is. WP_UNINSTALL_PLUGIN does not: when several plugins are deleted at once, it
 // stays the name of the first one.
@@ -48,5 +49,6 @@ delete_option( 'dfv_onboarding_pending' );
 delete_option( 'dfv_saving_since' );
 delete_option( 'dfv_delete_plan' );
 delete_option( 'dfv_cleanup_log' );
+delete_option( DFV_Copies::HOME );
 wp_clear_scheduled_hook( 'dfv_cleanup' );
 delete_transient( 'dfv_import_result' );
