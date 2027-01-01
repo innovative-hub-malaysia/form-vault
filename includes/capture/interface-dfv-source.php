@@ -20,6 +20,7 @@
  *     'page_url'   => 'https://site.com/contact/',
  *     'page_title' => 'Contact',
  *     'fields'     => array( 'name' => 'Jane', 'email' => 'jane@x.com', ... ),
+ *     'files'      => array( 2 => 'fv-...pdf' ), // place of the field, 0 = the first => name of its file, see DFV_Files
  *     'mail'       => 'sent',            // sent | failed | unknown | stopped, only when the source knows it
  *   )
  *

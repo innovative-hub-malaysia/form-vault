@@ -74,6 +74,14 @@ class DFV_Capture {
 			$row['fields'] = array_merge( $row['fields'], self::sanitize_fields( $attribution['_extra_fields'], true ) );
 		}
 
+		// The files that came with it, see DFV_Files. The notes above stand behind the fields of the form.
+		$names = array_keys( $row['fields'] );
+		foreach ( isset( $submission['files'] ) && is_array( $submission['files'] ) ? $submission['files'] : array() as $place => $file ) {
+			if ( isset( $names[ $place ] ) ) {
+				$row['fields'][ DFV_Files::NOTE ][ $names[ $place ] ] = $file;
+			}
+		}
+
 		// What happened to the email of the form, when the source knows it.
 		if ( ! empty( $submission['mail'] ) ) {
 			$row['fields']['_mail'] = sanitize_key( $submission['mail'] );

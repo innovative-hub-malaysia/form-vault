@@ -1,12 +1,15 @@
 <?php
 /**
- * The files that visitors sent through the old plugin "Advanced CF7 DB".
+ * The files that visitors sent: through the old plugin "Advanced CF7 DB", or with a Divi form, see DFV_Upload.
  *
- * That plugin kept a copy of each file in its folder in uploads. The import takes only the address of the file, so the
+ * The files of Divi forms have a folder of our own and a name that we made, "fv-" with 32 letters and digits. So the name
+ * says which folder it is. The note `_files` in the enquiry has it, and the field has the name that the visitor gave it.
+ *
+ * About the old plugin: that plugin kept a copy of each file in its folder in uploads. The import takes only the address of the file, so the
  * file stays where it is. The folder should be closed for the public, so here a person who may see the enquiries can
  * download a file, and the file is deleted together with its enquiry.
  *
- * Form Vault itself never stores a file, and it never touches another folder. A visitor can type any address into a text
+ * Form Vault never touches another folder. A visitor can type any address into a text
  * field, so an address only counts when it is the whole text of a field, in an enquiry that came from that plugin, and
  * when the file is really in that folder.
  *
@@ -26,6 +29,9 @@ class DFV_Files {
 
 	/** Folder of the old plugin, in the folder for uploads. It has no folders in it. */
 	const FOLDER = 'advanced-cf7-upload';
+
+	/** Our own folder, for the files of Divi forms. */
+	const OWN = 'form-vault-files';
 
 	/** How the mark `_legacy_ref` of its enquiries begins, see DFV_Import::name(). */
 	const REF = 'cf7db:';
@@ -54,7 +60,27 @@ class DFV_Files {
 	 * @return string Empty when it is something else.
 	 */
 	public static function name( $value ) {
-		return is_string( $value ) && preg_match( '~^https?://[^\s?#\\\\]+/' . self::FOLDER . '/([^/]+)$~D', trim( $value ), $m ) && self::is_name( $m[1] ) ? $m[1] : '';
+		return is_string( $value ) && preg_match( '~^https?://[^\s?#\\\\]+/' . self::FOLDER . '/([^/]+)$~D', trim( $value ), $m ) && self::is_name( $m[1] ) && ! self::is_own( $m[1] ) ? $m[1] : '';
+	}
+
+	/**
+	 * Is this the name of a file in our own folder?
+	 *
+	 * @param string $name Name.
+	 * @return bool
+	 */
+	public static function is_own( $name ) {
+		return 1 === preg_match( '/^fv-[0-9a-f]{32}\.(jpg|png|pdf)$/D', $name );
+	}
+
+	/**
+	 * A folder for files, in the folder for uploads.
+	 *
+	 * @param string $folder FOLDER or OWN.
+	 * @return string Path. It may not be there.
+	 */
+	public static function dir( $folder ) {
+		return wp_upload_dir( null, false )['basedir'] . '/' . $folder;
 	}
 
 	/**
@@ -149,7 +175,19 @@ class DFV_Files {
 	 * @return string[]|null Name => path. Null when the folder cannot be read.
 	 */
 	protected static function on_disk() {
-		$dir = realpath( wp_upload_dir( null, false )['basedir'] . '/' . self::FOLDER );
+		$old = self::in_folder( self::FOLDER );
+		$own = self::in_folder( self::OWN );
+		return null === $old || null === $own ? null : $old + $own;
+	}
+
+	/**
+	 * The files in one of the two folders.
+	 *
+	 * @param string $folder FOLDER or OWN.
+	 * @return string[]|null Name => path. Null when the folder cannot be read.
+	 */
+	protected static function in_folder( $folder ) {
+		$dir = realpath( self::dir( $folder ) );
 		if ( ! $dir || ! is_dir( $dir ) ) {
 			return array();
 		}
@@ -160,7 +198,7 @@ class DFV_Files {
 		$out = array();
 		foreach ( $list as $name ) {
 			$path = $dir . '/' . $name;
-			if ( self::is_name( $name ) && is_file( $path ) && ! is_link( $path ) ) {
+			if ( self::is_name( $name ) && self::is_own( $name ) === ( self::OWN === $folder ) && is_file( $path ) && ! is_link( $path ) ) {
 				$out[ $name ] = $path;
 			}
 		}
@@ -179,12 +217,32 @@ class DFV_Files {
 	}
 
 	/**
-	 * Is that folder here? Only then a text says something about files.
+	 * Is the folder of the old plugin here? Only then a text says something about it.
 	 *
 	 * @return bool
 	 */
 	public static function here() {
-		return is_dir( wp_upload_dir( null, false )['basedir'] . '/' . self::FOLDER );
+		return is_dir( self::dir( self::FOLDER ) );
+	}
+
+	/**
+	 * Is one of the two folders here? Then enquiries can have files.
+	 *
+	 * @return bool
+	 */
+	public static function any() {
+		return self::here() || is_dir( self::dir( self::OWN ) );
+	}
+
+	/**
+	 * The name of a file for a person: what the visitor called it, when the file itself has a name of ours.
+	 *
+	 * @param string $name  Name from of().
+	 * @param mixed  $value Text of its field.
+	 * @return string
+	 */
+	public static function shown( $name, $value ) {
+		return self::is_own( $name ) && is_string( $value ) && '' !== trim( $value ) ? trim( $value ) : $name;
 	}
 
 	/**
@@ -257,14 +315,16 @@ class DFV_Files {
 	}
 
 	/**
-	 * How many files are in the folder, and how many of them belong to no enquiry here. Those stay: perhaps their enquiry
-	 * was not copied yet, or somebody deleted it in the old plugin. A person decides about them.
+	 * How many files are in a folder, and how many of them belong to no enquiry here. Those stay: perhaps their enquiry
+	 * was not copied yet, or somebody deleted it in the old plugin, or the database is from an older backup. A person decides
+	 * about them.
 	 *
+	 * @param string $folder FOLDER or OWN.
 	 * @return int[]|null all, alone. Null when the folder or the database cannot be read.
 	 */
-	public static function count() {
-		$used = self::here() ? DFV_Store::files() : null;
-		$disk = null === $used ? null : self::on_disk();
+	public static function count( $folder = self::FOLDER ) {
+		$used = is_dir( self::dir( $folder ) ) ? DFV_Store::files() : null;
+		$disk = null === $used ? null : self::in_folder( $folder );
 		return null === $disk ? null : array(
 			'all'   => count( $disk ),
 			'alone' => count( array_diff_key( $disk, $used, self::left() ) ), // One that is left will still go.
@@ -280,8 +340,11 @@ class DFV_Files {
 	public static function warning( $of = null ) {
 		$left = array_map( 'strval', array_keys( self::left() ) );
 		$left = null === $of ? $left : array_intersect( $left, $of );
+		$dirs = array_unique( array_map( static function ( $name ) {
+			return 'uploads/' . ( self::is_own( $name ) ? self::OWN : self::FOLDER );
+		}, $left ) );
 		/* translators: 1: names of files, 2: a folder. */
-		return $left ? sprintf( __( 'These files could not be deleted: %1$s. They are in the folder %2$s. Form Vault tries again every day.', 'form-vault' ), implode( ', ', $left ), 'uploads/' . self::FOLDER ) : '';
+		return $left ? sprintf( __( 'These files could not be deleted: %1$s. They are in the folder %2$s. Form Vault tries again every day.', 'form-vault' ), implode( ', ', $left ), implode( ', ', $dirs ) ) : '';
 	}
 
 	/**
@@ -289,9 +352,9 @@ class DFV_Files {
 	 * picture with a script in it must never open inside this website.
 	 *
 	 * @param string $path From path().
+	 * @param string $name Name for the person who downloads it.
 	 */
-	public static function send( $path ) {
-		$name = wp_basename( $path );
+	public static function send( $path, $name ) {
 		while ( ob_get_level() && ob_end_clean() ) {
 			continue; // What another plugin has printed so far would break the file.
 		}

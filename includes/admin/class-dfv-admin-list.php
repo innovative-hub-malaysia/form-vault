@@ -374,7 +374,7 @@ class DFV_Admin_List {
 			echo '<button class="fv-btn" name="do" value="' . esc_attr( $do ) . '">' . esc_html( $label ) . '</button>';
 		}
 		echo '<button type="button" class="fv-btn fv-plain" data-ask="fv-delete">' . esc_html__( 'Delete', 'form-vault' ) . '</button></div></div>';
-		self::question( 'fv-delete', __( 'Delete the ticked enquiries for good?', 'form-vault' ), DFV_Files::here() ? __( 'Nobody can bring them back. Files of old enquiries are deleted with them.', 'form-vault' ) : __( 'Nobody can bring them back.', 'form-vault' ), '<button class="fv-btn fv-danger" name="do" value="delete">' . esc_html__( 'Yes, delete', 'form-vault' ) . '</button>' );
+		self::question( 'fv-delete', __( 'Delete the ticked enquiries for good?', 'form-vault' ), DFV_Files::any() ? __( 'Nobody can bring them back. The files that visitors sent are deleted with them.', 'form-vault' ) : __( 'Nobody can bring them back.', 'form-vault' ), '<button class="fv-btn fv-danger" name="do" value="delete">' . esc_html__( 'Yes, delete', 'form-vault' ) . '</button>' );
 	}
 
 	/**
@@ -468,10 +468,10 @@ class DFV_Admin_List {
 				continue;
 			}
 			$file = isset( $files[ $place ] ) ? $files[ $place ] : '';
-			$text = '' !== $file ? $file : trim( DFV_Fields::text( $value ) );
+			$text = '' !== $file ? DFV_Files::shown( $file, $value ) : trim( DFV_Fields::text( $value ) );
 			if ( '' !== $text ) {
 				$copy[] = DFV_Fields::label( $key ) . ': ' . $text;
-				self::fact( DFV_Fields::label( $key ), '' !== $file ? self::file_link( $id, $place, $file ) : nl2br( esc_html( $text ) ) );
+				self::fact( DFV_Fields::label( $key ), '' !== $file ? self::file_link( $id, $place, $file, $text ) : nl2br( esc_html( $text ) ) );
 			}
 			++$place;
 		}
@@ -541,11 +541,12 @@ class DFV_Admin_List {
 	 *
 	 * @param int    $id    Number of the enquiry.
 	 * @param int    $place Place of the field, see DFV_Files::of().
-	 * @param string $name  Name of the file.
+	 * @param string $file  Name of the file.
+	 * @param string $name  Name for a person, see DFV_Files::shown().
 	 * @return string HTML.
 	 */
-	protected static function file_link( $id, $place, $name ) {
-		$path = DFV_Files::path( $name );
+	protected static function file_link( $id, $place, $file, $name ) {
+		$path = DFV_Files::path( $file );
 		if ( '' === $path ) {
 			return esc_html( $name ) . '<br><span class="fv-note">' . esc_html__( 'This file is not on the website any more.', 'form-vault' ) . '</span>';
 		}
@@ -726,7 +727,7 @@ class DFV_Admin_List {
 	}
 
 	/**
-	 * Download a file that a visitor sent through the old plugin. The address has only two numbers, never a name: what they
+	 * Download a file that a visitor sent. The address has only two numbers, never a name: what they
 	 * mean is looked up in the enquiry, so nobody can ask for another file.
 	 */
 	public static function handle_file() {
@@ -743,7 +744,13 @@ class DFV_Admin_List {
 		if ( '' === $path ) {
 			wp_die( esc_html__( 'This file is not on the website any more.', 'form-vault' ), '', array( 'response' => 404, 'back_link' => true ) );
 		}
-		DFV_Files::send( $path );
+		$values = array();
+		foreach ( $row['fields'] as $key => $value ) {
+			if ( '_' !== substr( (string) $key, 0, 1 ) ) {
+				$values[] = $value;
+			}
+		}
+		DFV_Files::send( $path, DFV_Files::shown( $files[ $place ], $values[ $place ] ) );
 		exit;
 	}
 

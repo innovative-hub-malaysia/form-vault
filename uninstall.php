@@ -42,9 +42,24 @@ if ( ! class_exists( 'DFV_Install', false ) ) {
 }
 DFV_Install::drop_table();
 
+// Our own folder, with the files of Divi forms. Only names that we made.
+$dfv_dir = wp_upload_dir( null, false )['basedir'] . '/form-vault-files';
+foreach ( array( $dfv_dir . '/new', $dfv_dir ) as $dfv_folder ) {
+	if ( is_link( $dfv_folder ) || ! is_dir( $dfv_folder ) ) {
+		continue;
+	}
+	foreach ( (array) scandir( $dfv_folder ) as $dfv_file ) {
+		if ( preg_match( '/^(fv-[0-9a-f]{32}|[0-9a-f]{64})\.(jpg|png|pdf)$/D', (string) $dfv_file ) || in_array( $dfv_file, array( '.htaccess', 'index.php' ), true ) ) {
+			wp_delete_file( $dfv_folder . '/' . $dfv_file );
+		}
+	}
+	@rmdir( $dfv_folder ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- it stays when something else is in it.
+}
+
 // Remove our options.
 foreach ( array( 'dfv_settings', 'dfv_version', 'dfv_db_version', 'dfv_install_error', 'dfv_import_state', 'dfv_import_copied', 'dfv_checked', 'dfv_folded', 'dfv_onboarding_pending', 'dfv_saving_since', 'dfv_delete_plan', 'dfv_cleanup_log', 'dfv_files_left', 'dfv_files_log', 'form_vault_home' ) as $dfv_option ) {
 	delete_option( $dfv_option );
 }
 wp_clear_scheduled_hook( 'dfv_cleanup' );
 delete_transient( 'dfv_import_result' );
+delete_transient( 'dfv_upload_open' );

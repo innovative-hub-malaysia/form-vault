@@ -145,7 +145,7 @@ group( 'Rights', static function () {
 	foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( DFV_PLUGIN_DIR . 'includes', FilesystemIterator::SKIP_DOTS ) ) as $f ) {
 		$hooks .= file_get_contents( $f->getPathname() );
 	}
-	same( 'no address that is open to visitors', 0, preg_match( '/wp_ajax_|admin_post_nopriv|register_rest_route/', $hooks ) );
+	same( 'no address that is open to visitors, except for a file, see test-upload.php', 0, preg_match( '/wp_ajax_(?!(nopriv_)?dfv_upload)|admin_post_nopriv|register_rest_route/', $hooks ) );
 } );
 
 /** Press a button on a screen of Form Vault. Gives the address of the next page. */

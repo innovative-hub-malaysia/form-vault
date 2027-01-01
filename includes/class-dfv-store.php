@@ -517,7 +517,7 @@ class DFV_Store {
 	}
 
 	/**
-	 * The files that the old plugin "Advanced CF7 DB" kept for its enquiries, see DFV_Files.
+	 * The files of enquiries, see DFV_Files.
 	 *
 	 * @param string $and Only of some submissions: SQL that starts with AND, with its values in it. Empty = of all, and then
 	 *                    also what may be a file of an enquiry that cannot be read.

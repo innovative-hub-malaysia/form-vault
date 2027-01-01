@@ -22,7 +22,9 @@ class DFV_Guide {
 		$sections = array(
 			__( 'What this plugin does', 'form-vault' ) => array(
 				__( 'Why is it installed?', 'form-vault' ) => __( 'The forms of Divi and Contact Form 7 only send an email and keep nothing. When that email is lost, the enquiry is lost. Form Vault saves every enquiry in the database of this website, with the page and the campaign that brought it. The emails go out as before.', 'form-vault' ),
-				__( 'Do I need to build or connect a form?', 'form-vault' ) => __( 'No. Every form of Divi and Contact Form 7 on this website is saved by itself. Form Vault never changes a form or its email.', 'form-vault' ),
+				__( 'Do I need to build or connect a form?', 'form-vault' ) => __( 'No. Every form of Divi and Contact Form 7 on this website is saved by itself. Form Vault changes a form only when you want a field for a file, see the next question.', 'form-vault' ),
+				__( 'Can visitors send a file with a Divi form?', 'form-vault' ) => __( 'Yes, with Divi 4. Open the form in the Divi Builder and add a field. Write fv-file as its Field ID and keep the type "Input Field". On the website the field is now a button for one file: JPG, PNG or PDF, up to 10 MB, or less when the server allows less. For a second file add a field with the Field ID fv-file-2. The title of the field is yours. The Divi Builder itself still shows a normal field.', 'form-vault' ),
+				__( 'Where do I find the files?', 'form-vault' ) => __( 'In the email of the form, when they are not over 5 MB together. Always on the page of the enquiry, where only people who may see the enquiries can download them. A file comes from a stranger: open it only when you expect it.', 'form-vault' ),
 				__( 'Where do I find things?', 'form-vault' ) => sprintf(
 					/* translators: 1: link to Enquiries, 2: link to Numbers, 3: link to Settings. */
 					__( 'In the menu on the left, under Form Vault: %1$s, %2$s and %3$s.', 'form-vault' ),
@@ -60,12 +62,12 @@ class DFV_Guide {
 			__( 'Data and privacy', 'form-vault' ) => array(
 				__( 'What personal data is saved?', 'form-vault' ) => sprintf(
 					/* translators: %s: link to the tab. */
-					__( 'What the visitor wrote in the form, the IP address and the name of the browser. The last two can be switched off on the tab %s. Nothing is sent to anybody, except the event for Google Analytics when it is on.', 'form-vault' ),
+					__( 'What the visitor wrote in the form, the files that came with a Divi form, the IP address and the name of the browser. The last two can be switched off on the tab %s. Nothing is sent to anybody, except the event for Google Analytics when it is on.', 'form-vault' ),
 					$data
 				),
 				__( 'Somebody wants their data deleted (PDPA).', 'form-vault' ) => __( 'Search for the name or the email address, open the enquiry and press "Delete". Or use Tools > Erase Personal Data in WordPress: it deletes every enquiry in which one field is exactly this email address. Tools > Export Personal Data makes a copy for this person. Is the old plugin still there? Delete the enquiry there first.', 'form-vault' ),
 				__( 'How long are enquiries kept?', 'form-vault' ) => __( '5 years. On the tab "Data & Privacy" you can choose 1 to 10 years, or "Keep until I delete them". Older ones are deleted for good, some every day. After an update, after an import of old ones, after you choose a shorter time, or after more than 30 days without a visitor, this starts only 30 days later, and a notice tells you before. Form tests are deleted after 30 days.', 'form-vault' ),
-				__( 'What happens when the plugin is deleted?', 'form-vault' ) => __( 'The enquiries stay in the database. Only when "Delete all data on uninstall" is ticked on the tab "Data & Privacy", they go too.', 'form-vault' ),
+				__( 'What happens when the plugin is deleted?', 'form-vault' ) => __( 'The enquiries stay in the database. Only when "Delete all data on uninstall" is ticked on the tab "Data & Privacy", they go too, with the files that came through a Divi form.', 'form-vault' ),
 			),
 			__( 'When something is wrong', 'form-vault' ) => array(
 				__( 'An enquiry is not here.', 'form-vault' ) => __( 'Look at these, one after the other. 1: the tab "Settings" says "Found" and names the plugin of your form. 2: it is under "Spam" or "Tests". 3: the form is of another plugin than Divi or Contact Form 7. 4: Contact Form 7 called it spam, or the form has the setting do_not_store. 5: a plugin for cache or security stopped the form. Then there is no email either.', 'form-vault' ),

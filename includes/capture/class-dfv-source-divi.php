@@ -79,7 +79,7 @@ class DFV_Source_Divi implements DFV_Source_Interface {
 		// request URL is the page the form lives on.
 		$page_url = home_url( isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '/' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- esc_url_raw applied in the core.
 
-		DFV_Capture::capture(
+		$saved = DFV_Capture::capture(
 			array(
 				'source'     => $this->key(),
 				'form_id'    => $form_id,
@@ -88,8 +88,12 @@ class DFV_Source_Divi implements DFV_Source_Interface {
 				'page_url'   => $page_url,
 				'page_title' => $post_id ? get_the_title( $post_id ) : '',
 				'fields'     => $fields,
+				'files'      => DFV_Upload::places( $processed_fields ),
 			)
 		);
+		if ( false === $saved ) {
+			DFV_Upload::give_back();
+		}
 	}
 
 	/**

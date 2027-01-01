@@ -21,7 +21,7 @@ if ( defined( 'DFV_VERSION' ) ) {
 	return;
 }
 
-define( 'DFV_VERSION', '2.3.1' );
+define( 'DFV_VERSION', '2.4.0' );
 defined( 'DFV_PLUGIN_FILE' ) || define( 'DFV_PLUGIN_FILE', __FILE__ ); // Inside another plugin there is no main file.
 define( 'DFV_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 define( 'DFV_PLUGIN_URL', plugin_dir_url( __DIR__ ) );

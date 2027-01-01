@@ -80,6 +80,7 @@ final class DFV_Plugin {
 		// --- Attach the capture side. ---------------------------------------.
 		if ( in_array( 'divi', $sources, true ) ) {
 			( new DFV_Source_Divi() )->register();
+			DFV_Upload::init();
 		}
 		if ( in_array( 'cf7', $sources, true ) ) {
 			( new DFV_Source_CF7() )->register();
@@ -94,7 +95,7 @@ final class DFV_Plugin {
 	 * Require class files.
 	 */
 	protected function includes() {
-		$files = array( 'class-dfv-settings', 'class-dfv-store', 'class-dfv-files', 'class-dfv-marks', 'capture/interface-dfv-source', 'capture/class-dfv-capture', 'capture/class-dfv-source-divi', 'capture/class-dfv-source-cf7', 'class-dfv-attribution', 'class-dfv-spam', 'class-dfv-ga4', 'class-dfv-formtest', 'class-dfv-cleanup', 'class-dfv-privacy' );
+		$files = array( 'class-dfv-settings', 'class-dfv-store', 'class-dfv-files', 'class-dfv-upload', 'class-dfv-marks', 'capture/interface-dfv-source', 'capture/class-dfv-capture', 'capture/class-dfv-source-divi', 'capture/class-dfv-source-cf7', 'class-dfv-attribution', 'class-dfv-spam', 'class-dfv-ga4', 'class-dfv-formtest', 'class-dfv-cleanup', 'class-dfv-privacy' );
 		if ( is_admin() ) {
 			$files = array_merge( $files, array( 'class-dfv-import', 'class-dfv-onboarding', 'admin/class-dfv-ui', 'admin/class-dfv-fields', 'admin/class-dfv-csv', 'admin/class-dfv-admin-list', 'admin/class-dfv-admin-analytics', 'admin/class-dfv-guide', 'admin/class-dfv-settings-page' ) );
 		}

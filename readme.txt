@@ -4,7 +4,7 @@ Tags: contact form, leads, contact form 7, divi, ga4
 Requires at least: 5.8
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.3.1
+Stable tag: 2.4.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -24,7 +24,8 @@ Ground rules:
 
 * Does not build or modify the form. Divi and Contact Form 7 keep owning
   rendering, validation, and the notification email. This plugin only records
-  what was submitted.
+  what was submitted. One exception: a Divi field with the Field ID fv-file
+  becomes a button for a file.
 * Contact Form 7: an enquiry is saved when the email was sent and also when it
   failed, and the lead says which. Files, captcha answers and spam are not saved.
 * The capture core is generic; each form source is a pluggable adapter, so
@@ -43,6 +44,13 @@ in the folder of that plugin. Form Vault offers them on the page of the enquiry 
 deletes them with it.
 
 == Changelog ==
+
+= 2.4.0 =
+* New: a visitor can send a file with a Divi 4 contact form (JPG, PNG or PDF, up to
+  10 MB). Give a field of the type "Input Field" the Field ID fv-file. The file
+  comes with the email of the form, and it can be downloaded on the page of its
+  enquiry. It is deleted together with the enquiry. A website without such a field
+  takes no files. Settings > Guide says more.
 
 = 2.3.1 =
 * Changed: the code is tidied up and shorter. Nothing on the screens, in the

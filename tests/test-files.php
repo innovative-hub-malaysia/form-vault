@@ -23,23 +23,10 @@ function files_there() {
 	return array_values( array_diff( scandir( "$dir/advanced-cf7-upload" ), array( '.', '..', '.htaccess', 'index.php' ) ) );
 }
 
-/** The address of a file as the old plugin wrote it. */
-function file_url( $name ) {
-	return "https://www.example.com/wp-content/uploads/advanced-cf7-upload/$name";
-}
-
 /** An enquiry that came from the old plugin. */
 function lead_with_file( $fields, $gmt = '2024-03-01 01:30:00', $more = array() ) {
 	static $n = 0;
 	return DFV_Store::insert( $more + array( 'source' => 'legacy', 'form_id' => '12', 'status' => 'read', 'submitted_at' => $gmt, 'fields' => $fields + array( '_legacy_ref' => 'cf7db:advanced-cf7-db:' . ++$n ) ) );
-}
-
-/** Ask for a file as a browser does. Gives the text of wp_die(), or "sent: " and the name. */
-function ask_file( $id, $field, $nonce = null, $caps = array( 'manage_options' ) ) {
-	$GLOBALS['user']['caps'] = $caps;
-	$_GET                    = array( 'id' => (string) $id, 'field' => (string) $field );
-	$_REQUEST                = $_GET + array( '_wpnonce' => null === $nonce ? "nonce-dfv_file_{$id}_$field" : $nonce );
-	return shown( array( 'DFV_Admin_List', 'handle_file' ) );
 }
 
 group( 'Files: what is an address of a file', static function () {
@@ -98,7 +85,7 @@ group( 'Files: the page of an enquiry', static function () {
 	$page = shown( array( 'DFV_Admin_List', 'render' ) );
 	same( 'a new enquiry has only the name of its file', array( 0, 0 ), array( substr_count( $page, 'dfv_file' ), substr_count( $page, 'file is deleted' ) ) );
 	$_GET = array( 'pick' => 1 );
-	same( 'the question about several', 1, substr_count( shown( array( 'DFV_Admin_List', 'render' ) ), 'Files of old enquiries are deleted with them.' ) );
+	same( 'the question about several', 1, substr_count( shown( array( 'DFV_Admin_List', 'render' ) ), 'The files that visitors sent are deleted with them.' ) );
 	wipe( ABSPATH . 'wp-content/uploads' );
 	same( 'a website without that folder: no word about files', 0, substr_count( shown( array( 'DFV_Admin_List', 'render' ) ), 'Files of old enquiries' ) );
 } );
@@ -116,7 +103,7 @@ group( 'Files: who gets one', static function () {
 	same( 'not through an address that a visitor typed into a new enquiry', $no, ask_file( $live, 0 ) );
 
 	// The whole answer, in a process of its own, because it ends the request.
-	$code = 'require ' . var_export( __DIR__ . '/stubs.php', true ) . '; function nocache_headers() {} require ' . var_export( DFV_PLUGIN_DIR . 'includes/class-dfv-files.php', true ) . '; ob_start(); echo "dirt of another plugin"; DFV_Files::send( ' . var_export( DFV_Files::path( 'cv.pdf' ), true ) . ' );';
+	$code = 'require ' . var_export( __DIR__ . '/stubs.php', true ) . '; function nocache_headers() {} require ' . var_export( DFV_PLUGIN_DIR . 'includes/class-dfv-files.php', true ) . '; ob_start(); echo "dirt of another plugin"; DFV_Files::send( ' . var_export( DFV_Files::path( 'cv.pdf' ), true ) . ', "cv.pdf" );';
 	same( 'the file and nothing else', 'text of cv.pdf', shell_exec( escapeshellarg( PHP_BINARY ) . ' -r ' . escapeshellarg( $code ) ) );
 } );
 

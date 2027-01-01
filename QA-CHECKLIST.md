@@ -159,3 +159,12 @@ From "Advanced CF7 DB" (2.2.0):
 - [ ] With a page cache (WP Rocket etc): attribution cookie still captured
       (JS runs on cached pages) - and purge the cache after plugin updates.
 - [ ] Table upgrade path: bump `DB_VERSION` on a schema change and confirm dbDelta applies it.
+
+## A file in a Divi form (since 2.4.0)
+- [ ] GuardNgin is 1.5.17 or newer. The field has the Field ID `fv-file`, and the page shows a button on computer and phone.
+- [ ] One form with a PDF and one with a photo from an iPhone: the email has the file, and the page of the enquiry downloads it.
+- [ ] A Word file and a file over the limit: a red text under the title, and nothing is kept.
+- [ ] The required field left empty: Divi asks for it.
+- [ ] The address of a file in `uploads/form-vault-files/` gives 403. Settings > Data & Privacy shows no warning.
+- [ ] The cache plugin: the page from the cache takes a file too.
+- [ ] The test enquiries deleted: their files are gone.

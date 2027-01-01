@@ -225,7 +225,7 @@ class DFV_Settings_Page {
 		self::card( __( 'Uninstall', 'form-vault' ), '', true );
 		self::checkbox_row( 'purge_on_uninstall', __( 'Delete all data on uninstall', 'form-vault' ), DFV_Files::here()
 			/* translators: %s: a folder. */
-			? sprintf( __( 'Off: the enquiries stay in the database when the plugin is deleted. On: they go with it, for good. The files in the folder %s stay in both cases.', 'form-vault' ), 'uploads/' . DFV_Files::FOLDER )
+			? sprintf( __( 'Off: the enquiries stay in the database when the plugin is deleted. On: they go with it, for good. The files in the folder %s of the old plugin stay in both cases.', 'form-vault' ), 'uploads/' . DFV_Files::FOLDER )
 			: __( 'Off: the enquiries stay in the database when the plugin is deleted. On: they go with it, for good.', 'form-vault' ), $s['purge_on_uninstall'] );
 		echo '</tbody></table></div>';
 
@@ -242,7 +242,7 @@ class DFV_Settings_Page {
 		self::card( __( 'Delete', 'form-vault' ), __( 'All enquiries of these days are deleted at once, for good. Download them first if you need them. To delete only some, open them under "Enquiries", or press "Choose several" there.', 'form-vault' ) );
 
 		$action_url = admin_url( 'admin-post.php' );
-		$question   = DFV_Files::here() ? __( 'Delete all enquiries of these days for good? Files of old enquiries are deleted with them. Nobody can bring them back.', 'form-vault' ) : __( 'Delete all enquiries of these days for good? Nobody can bring them back.', 'form-vault' );
+		$question   = DFV_Files::any() ? __( 'Delete all enquiries of these days for good? The files that visitors sent are deleted with them. Nobody can bring them back.', 'form-vault' ) : __( 'Delete all enquiries of these days for good? Nobody can bring them back.', 'form-vault' );
 		$confirm    = 'return confirm(' . esc_js( wp_json_encode( $question ) ) . ');';
 
 		echo '<form method="post" action="' . esc_url( $action_url ) . '" onsubmit="' . esc_attr( $confirm ) . '">';
@@ -356,7 +356,7 @@ class DFV_Settings_Page {
 			$older[ $value ] = $value ? sprintf( __( '%1$s (older now: %2$s)', 'form-vault' ), $label, number_format_i18n( DFV_Store::count_older( DFV_Cleanup::limit( $value, time() ) ) ) ) : $label;
 		}
 		self::select( 'keep_years', $older, $years );
-		echo '<p class="description">' . esc_html__( 'The number of older ones is what will be deleted. That includes spam and the ones from the old plugin, and nobody can bring them back. When you choose a shorter time, the deletion starts 30 days later, so you can still change it or download them. Form tests are always deleted after 30 days.', 'form-vault' ) . ( DFV_Files::here() ? ' ' . esc_html__( 'Files of enquiries from "Advanced CF7 DB" are deleted with them.', 'form-vault' ) : '' ) . '</p>';
+		echo '<p class="description">' . esc_html__( 'The number of older ones is what will be deleted. That includes spam and the ones from the old plugin, and nobody can bring them back. When you choose a shorter time, the deletion starts 30 days later, so you can still change it or download them. Form tests are always deleted after 30 days.', 'form-vault' ) . ( DFV_Files::any() ? ' ' . esc_html__( 'The files that visitors sent are deleted with them.', 'form-vault' ) : '' ) . '</p>';
 		echo '</td></tr></tbody></table>';
 
 		$log = array();
@@ -369,12 +369,14 @@ class DFV_Settings_Page {
 	}
 
 	/**
-	 * The files of visitors in the folder of the old plugin "Advanced CF7 DB": how many, and which were deleted.
+	 * The files of visitors: how many, and which were deleted. In the folder of the old plugin "Advanced CF7 DB", and in our
+	 * own for the files of Divi forms.
 	 */
 	protected static function files() {
 		$count = DFV_Files::count();
+		$own   = DFV_Files::count( DFV_Files::OWN );
 		$log   = array_reverse( DFV_Files::log() );
-		if ( ! $log && ( ! $count || ! $count['all'] ) ) {
+		if ( ! $log && ! $own && ( ! $count || ! $count['all'] ) ) {
 			return;
 		}
 		self::card( __( 'Files of visitors', 'form-vault' ) );
@@ -386,6 +388,19 @@ class DFV_Settings_Page {
 				echo '<br>' . esc_html( sprintf( __( 'Files that belong to no enquiry in Form Vault: %s. They stay. Perhaps their enquiry is not copied yet, or somebody deleted it in the old plugin.', 'form-vault' ), number_format_i18n( $count['alone'] ) ) );
 			}
 			echo '</p>';
+		}
+		if ( $own ) {
+			/* translators: 1: a folder, 2: number of files. */
+			echo '<p>' . esc_html( sprintf( __( 'Files in the folder %1$s: %2$s. They came through a Divi form.', 'form-vault' ), 'uploads/' . DFV_Files::OWN, number_format_i18n( $own['all'] ) ) );
+			if ( $own['alone'] ) {
+				/* translators: %s: number of files. */
+				echo '<br>' . esc_html( sprintf( __( 'Files that belong to no enquiry in Form Vault: %s. They stay. Perhaps the database is from an older backup.', 'form-vault' ), number_format_i18n( $own['alone'] ) ) );
+			}
+			echo '</p>';
+			if ( DFV_Upload::is_open() ) {
+				/* translators: %s: a folder. */
+				echo '<p><strong>' . esc_html( sprintf( __( 'This server does not close the folder %s for the public. The names of the files cannot be guessed, but please ask the person who runs the server to close it.', 'form-vault' ), 'uploads/' . DFV_Files::OWN ) ) . '</strong></p>';
+			}
 		}
 		echo '<p class="description">' . esc_html__( 'You can download a file on the page of its enquiry. A file is deleted together with its enquiry.', 'form-vault' ) . '</p>';
 		$stuck = DFV_Files::warning();

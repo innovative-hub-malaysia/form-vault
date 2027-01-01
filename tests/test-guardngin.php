@@ -92,7 +92,8 @@ group( 'With GuardNgin', static function () {
 
 // GuardNgin does not test a form at all when a plugin that is connected to it has a timer and could send an email
 // later (GuardNgin_Check_Forms::timer_and_mail). This plugin has a timer, so these words must be nowhere, not even in
-// a comment.
+// a comment. One exception: the filter that puts the file of a visitor into the email of Divi. It sends nothing itself, and
+// GuardNgin knows it since 1.5.17.
 $found = array();
 $files = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( dirname( __DIR__ ), FilesystemIterator::SKIP_DOTS ) );
 foreach ( $files as $f ) {
@@ -100,7 +101,7 @@ foreach ( $files as $f ) {
 	if ( preg_match( '~/(tests|build|\.git)/~', $path ) || ! preg_match( '~\.(php|inc|phtml)$~i', $path ) ) {
 		continue;
 	}
-	if ( preg_match( '~wp_mail|PHPMailer|(?<![\w>:$-])mail\s*\(~i', file_get_contents( $path ) ) ) {
+	if ( preg_match( '~wp_mail|PHPMailer|(?<![\w>:$-])mail\s*\(~i', str_replace( "add_filter( 'wp_mail', array( __CLASS__, 'attach' ) );", '', file_get_contents( $path ) ) ) ) {
 		$found[] = basename( $path );
 	}
 }
