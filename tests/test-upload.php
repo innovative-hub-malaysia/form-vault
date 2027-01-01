@@ -143,6 +143,7 @@ group( 'Upload: which field', static function () {
 	same( 'a button for a file', array( true, true, true ), array( false !== strpos( $html, '<p class="fv-file et_pb' ), false !== strpos( $html, 'type="file"' ), false !== strpos( $html, 'accept="image/jpeg,image/png,application/pdf"' ) ) );
 	same( 'its title is not broken', true, false !== strpos( $html, '<span class="fv-file-title">Ann &amp; &quot;Bob&quot;</span>' ) );
 	same( 'the field of Divi stays, without its limits', array( 1, 1, 0, 0 ), array( substr_count( $html, 'name="et_pb_contact_fv-file_0"' ), substr_count( $html, 'data-required_mark="required"' ), substr_count( $html, 'maxlength' ), substr_count( $html, 'pattern' ) ) );
+	same( 'the folder is ready and closed before the first file comes', true, is_file( ABSPATH . 'wp-content/uploads/form-vault-files/.htaccess' ) );
 	same( 'script on this page', array( 'dfv-upload' ), $GLOBALS['scripts'] );
 	same( 'a second one', true, false !== strpos( divi_field( 'fv-file-photo_2' ), 'type="file"' ) );
 	$GLOBALS['scripts'] = array();

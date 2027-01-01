@@ -117,6 +117,7 @@ class DFV_Upload {
 	 * The script and the styles, only on a page with such a field.
 	 */
 	protected static function script() {
+		self::folder(); // Here and not only with the first file: some servers refuse a .htaccess in a folder that was made a moment before.
 		wp_enqueue_style( 'dfv-upload', DFV_PLUGIN_URL . 'assets/css/dfv-upload.css', array(), DFV_VERSION );
 		wp_enqueue_script( 'dfv-upload', DFV_PLUGIN_URL . 'assets/js/dfv-upload.js', array(), DFV_VERSION, true );
 	}

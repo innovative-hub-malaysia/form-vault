@@ -1,7 +1,9 @@
 /* Form Vault: the field for a file in a Divi contact form. Colours and size come from the fields of the form (class "input"). */
 .fv-file { position: relative; }
 .et_pb_contact p .fv-file-text, .et_pb_contact p .fv-file-pick { position: absolute !important; left: 50%; bottom: 0; width: 1px !important; height: 1px !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important; border: 0 !important; opacity: 0; overflow: hidden; pointer-events: none; }
-.et_pb_contact p .fv-file-box { display: block; box-sizing: border-box; width: 100%; padding: 14px 48px 14px 16px; background-color: #eee; color: #666; font-size: 14px; line-height: 1.5; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.et_pb_contact p .fv-file-box { display: block; box-sizing: border-box; width: 100%; height: auto; padding: 14px 48px 14px 16px; line-height: 1.5; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+/* The look of Divi for a field without a style. Only one class: then every style of the form is stronger. */
+.fv-file-box { border: 0 solid #bbb; background-color: #eee; color: #666; font-size: 14px; }
 .fv-file-title, .fv-file-say { display: block; }
 .fv-file-title { font-weight: 600; }
 .fv-file-title:empty { display: none; }

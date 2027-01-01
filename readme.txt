@@ -4,7 +4,7 @@ Tags: contact form, leads, contact form 7, divi, ga4
 Requires at least: 5.8
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.4.0
+Stable tag: 2.4.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -44,6 +44,12 @@ in the folder of that plugin. Form Vault offers them on the page of the enquiry 
 deletes them with it.
 
 == Changelog ==
+
+= 2.4.1 =
+* Fixed: the field for a file did not take the colours and the border that a Divi
+  form gives its fields.
+* Fixed: on some servers the very first file of a website was refused. The visitor
+  could try again, or send the form without it.
 
 = 2.4.0 =
 * New: a visitor can send a file with a Divi 4 contact form (JPG, PNG or PDF, up to
