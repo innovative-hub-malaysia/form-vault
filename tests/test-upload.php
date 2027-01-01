@@ -34,10 +34,7 @@ function wp_localize_script() {}
 function nocache_headers() {}
 function wp_remote_head( $url ) {
 	$GLOBALS['asked'][] = $url;
-	return $GLOBALS['head'];
-}
-function wp_remote_retrieve_response_code( $answer ) {
-	return $answer;
+	return array( 'response' => array( 'code' => $GLOBALS['head'] ) );
 }
 
 /** Without a web server there is no real upload. The folder and everything else is real. */

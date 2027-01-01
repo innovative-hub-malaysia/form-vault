@@ -403,6 +403,9 @@ function wp_delete_file( $file ) {
 		@unlink( $file );
 	}
 }
+function wp_remote_retrieve_response_code( $r ) {
+	return $r['response']['code'];
+}
 function size_format( $bytes, $decimals = 0 ) {
 	return $bytes < 1024 ? "$bytes B" : round( $bytes / 1024 ) . ' KB';
 }

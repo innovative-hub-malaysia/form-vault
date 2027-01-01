@@ -13,9 +13,6 @@ function wp_safe_remote_get( $url, $args = array() ) {
 	$GLOBALS['asked'][] = $url;
 	return isset( $GLOBALS['net'][ $url ] ) ? $GLOBALS['net'][ $url ] : array( 'response' => array( 'code' => 404 ), 'body' => 'Not Found' );
 }
-function wp_remote_retrieve_response_code( $r ) {
-	return $r['response']['code'];
-}
 function wp_remote_retrieve_body( $r ) {
 	return $r['body'];
 }

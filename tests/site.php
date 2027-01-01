@@ -36,9 +36,6 @@ function is_wp_error( $r ) {
 function wp_doing_cron() {
 	return true;
 }
-function wp_remote_retrieve_response_code( $r ) {
-	return $r['response']['code'];
-}
 function wp_remote_retrieve_body( $r ) {
 	return $r['body'];
 }
