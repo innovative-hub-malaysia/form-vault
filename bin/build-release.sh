@@ -77,7 +77,9 @@ trap 'rm -rf "$TMP"' EXIT
 for SLUG in "$NEW" "$OLD"; do
   ZIP="$OUT/$SLUG-$VERSION.zip"
   rm -f "$ZIP" "$ZIP.sig"
-  git -c tar.umask=0022 -c core.autocrlf=false archive --format=tar --prefix="$SLUG/" HEAD | tar -x -C "$TMP" # Not the settings of this computer.
+  git -c tar.umask=0022 -c core.autocrlf=false archive --format=tar --prefix="$SLUG/" -o "$TMP/$SLUG.tar" HEAD # Not the settings of this computer.
+  tar -x -C "$TMP" -f "$TMP/$SLUG.tar" # Not through a pipe: tar stops reading before git is done, and then the script stops.
+  rm "$TMP/$SLUG.tar"
   if [ "$SLUG" = "$OLD" ]; then
     # The only two differences: the name of the main file, and the address of the updates in its header.
     sed "s#^\( \* Update URI: .*/\)$NEW/\$#\1$OLD/#" "$TMP/$OLD/$MAIN" > "$TMP/$OLD/$OLD.php"
