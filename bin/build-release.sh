@@ -132,7 +132,7 @@ todo() {
   for file in $files; do
     [ "$file" = "$zip" ] || { [ "$1" = "$NEW" ] && { [ "$file" = "$zip.sig" ] || [ "$file" = "$old.sig" ]; }; } || { echo "the Release $TAG in $1 has the file $file - stop, look at it on GitHub" >&2; return 1; }
   done
-  if printf '%s\n' "$files" | grep -qxF "$zip"; then
+  if grep -qxF "$zip" <<< "$files"; then
     # A Release from before 2.3.0 has other times in the zip, so compare what is in it. A name that is in it twice is a
     # trick: WordPress takes the last one, and this comparison may see the first one.
     gh release download "$TAG" --repo "$repo" --pattern "$zip" --dir "$TMP/there/$1" >&2
@@ -155,7 +155,7 @@ todo() {
     sign "$mine"
     mkdir -p "$TMP/there/sig"
     for file in "$mine.sig" "$(old_zip).sig"; do
-      if printf '%s\n' "$files" | grep -qxF "$(basename "$file")"; then
+      if grep -qxF "$(basename "$file")" <<< "$files"; then
         gh release download "$TAG" --repo "$repo" --pattern "$(basename "$file")" --dir "$TMP/there/sig" >&2
         cmp "$file" "$TMP/there/sig/$(basename "$file")" >&2 || { echo "the Release $TAG in $1 has a wrong signature $(basename "$file") - stop, look at it on GitHub" >&2; return 1; }
       else
