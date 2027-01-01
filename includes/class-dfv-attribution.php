@@ -113,11 +113,7 @@ class DFV_Attribution {
 		$touch     = isset( $cookie[ $primary ] ) && is_array( $cookie[ $primary ] ) ? $cookie[ $primary ] : array();
 		$secondary = ( 'l' === $primary ) ? 'f' : 'l';
 
-		foreach ( self::$utm_map as $short => $column ) {
-			if ( ! empty( $touch[ $short ] ) && is_scalar( $touch[ $short ] ) ) {
-				$attribution[ $column ] = mb_substr( sanitize_text_field( (string) $touch[ $short ] ), 0, 190, 'UTF-8' );
-			}
-		}
+		$attribution = array_merge( $attribution, self::columns( $touch ) );
 
 		if ( ! empty( $cookie['lp'] ) && is_scalar( $cookie['lp'] ) ) {
 			$attribution['landing_page'] = esc_url_raw( (string) $cookie['lp'] );
@@ -130,12 +126,7 @@ class DFV_Attribution {
 		// detail view can show it. `_extra_fields` is merged into the record's
 		// fields by the capture core (no schema change, core stays generic).
 		if ( 'both' === $model && ! empty( $cookie[ $secondary ] ) && is_array( $cookie[ $secondary ] ) ) {
-			$other = array();
-			foreach ( self::$utm_map as $short => $column ) {
-				if ( ! empty( $cookie[ $secondary ][ $short ] ) && is_scalar( $cookie[ $secondary ][ $short ] ) ) {
-					$other[ $column ] = mb_substr( sanitize_text_field( (string) $cookie[ $secondary ][ $short ] ), 0, 190, 'UTF-8' );
-				}
-			}
+			$other = self::columns( $cookie[ $secondary ] );
 			if ( $other ) {
 				$attribution['_extra_fields'] = array(
 					( 'f' === $secondary ? '_first_touch' : '_last_touch' ) => wp_json_encode( $other, JSON_UNESCAPED_UNICODE ),
@@ -144,6 +135,22 @@ class DFV_Attribution {
 		}
 
 		return $attribution;
+	}
+
+	/**
+	 * The campaign of one touch.
+	 *
+	 * @param array $touch Short key => value, from the cookie.
+	 * @return array Column => text, only what is there.
+	 */
+	protected static function columns( array $touch ) {
+		$out = array();
+		foreach ( self::$utm_map as $short => $column ) {
+			if ( ! empty( $touch[ $short ] ) && is_scalar( $touch[ $short ] ) ) {
+				$out[ $column ] = mb_substr( sanitize_text_field( (string) $touch[ $short ] ), 0, 190, 'UTF-8' );
+			}
+		}
+		return $out;
 	}
 
 	/**

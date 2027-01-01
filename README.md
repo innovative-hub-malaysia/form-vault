@@ -56,10 +56,10 @@ and constants keep their old names (`dfv_`), see the comment in `form-vault.php`
    text above the button says so. When the database does not answer, the import
    stops, the old plugin stays on, and the button goes on from there. When a
    person asks to be erased, delete the enquiry in the old plugin too.
-4. Configure under **Form Vault > Settings** - two tabs: **Settings**
+4. Configure under **Form Vault > Settings**: **Settings**
    (attribution, spam, GA4) and **Data & Privacy** (what is stored, export,
-   manual delete tools, legacy import, uninstall behaviour). Defaults are
-   sane; a new site works out of the box.
+   manual delete tools, legacy import, uninstall behaviour). **Guide** explains it.
+   Defaults are sane; a new site works out of the box.
 
 ## Updates
 

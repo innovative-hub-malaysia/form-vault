@@ -97,24 +97,12 @@ class DFV_GA4 {
 			'method'      => 'contact_form',
 		);
 
-		if ( ! empty( $row['form_id'] ) ) {
-			$params['form_id'] = (string) $row['form_id'];
-		}
-		if ( ! empty( $row['form_name'] ) ) {
-			$params['form_name'] = (string) $row['form_name'];
-		}
-		if ( ! empty( $row['page_url'] ) ) {
-			$path = wp_parse_url( (string) $row['page_url'], PHP_URL_PATH );
-			if ( $path ) {
-				$params['page_path'] = (string) $path;
-			}
-		}
-		if ( ! empty( $row['page_title'] ) ) {
-			$params['page_title'] = (string) $row['page_title'];
-		}
-		foreach ( array( 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'device' ) as $key ) {
-			if ( ! empty( $row[ $key ] ) ) {
-				$params[ $key ] = (string) $row[ $key ];
+		$path  = ! empty( $row['page_url'] ) ? wp_parse_url( (string) $row['page_url'], PHP_URL_PATH ) : '';
+		$order = array( 'form_id', 'form_name', 'page_path', 'page_title', 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'device' );
+		foreach ( $order as $key ) {
+			$value = 'page_path' === $key ? $path : ( isset( $row[ $key ] ) ? $row[ $key ] : '' );
+			if ( ! empty( $value ) ) {
+				$params[ $key ] = (string) $value;
 			}
 		}
 

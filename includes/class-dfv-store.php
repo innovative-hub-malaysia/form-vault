@@ -76,37 +76,14 @@ class DFV_Store {
 	public static function insert( array $data ) {
 		global $wpdb;
 
-		$columns = self::columns();
-		$row     = array();
-		$formats = array();
+		$data += array(
+			'submitted_at' => '',
+			'status'       => '',
+		);
+		$data['submitted_at'] = $data['submitted_at'] ? $data['submitted_at'] : current_time( 'mysql', true );
+		$data['status']       = $data['status'] ? $data['status'] : 'new';
 
-		// Normalise the two special columns before whitelisting.
-		if ( isset( $data['fields'] ) && is_array( $data['fields'] ) ) {
-			$data['fields'] = self::encode( $data['fields'] );
-		}
-		if ( isset( $data['ip'] ) && '' !== $data['ip'] && is_string( $data['ip'] ) ) {
-			$packed      = @inet_pton( $data['ip'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- invalid IP returns false, handled next line.
-			$data['ip']  = ( false !== $packed ) ? $packed : null;
-		}
-
-		if ( empty( $data['submitted_at'] ) ) {
-			$data['submitted_at'] = current_time( 'mysql', true );
-		}
-		if ( empty( $data['status'] ) ) {
-			$data['status'] = 'new';
-		}
-
-		foreach ( $columns as $col => $format ) {
-			if ( ! array_key_exists( $col, $data ) ) {
-				continue;
-			}
-			$row[ $col ] = self::fit( $col, $data[ $col ] );
-			$formats[]   = $format;
-		}
-
-		if ( empty( $row ) ) {
-			return false;
-		}
+		list( $row, $formats ) = self::ready( $data );
 
 		// With WP_DEBUG WordPress prints a database error. That would break the answer of the form plugin to the browser.
 		$shown = $wpdb->suppress_errors( true );
@@ -128,6 +105,29 @@ class DFV_Store {
 		}
 
 		return ( false === $ok ) ? false : (int) $wpdb->insert_id;
+	}
+
+	/**
+	 * Values for the table: only known columns, the fields as JSON, the IP address packed, no text longer than its column.
+	 *
+	 * @param array $data column => value.
+	 * @return array[] 0 = column => value, 1 = their formats.
+	 */
+	protected static function ready( array $data ) {
+		$data = array_intersect_key( $data, self::columns() );
+		if ( isset( $data['fields'] ) && is_array( $data['fields'] ) ) {
+			$data['fields'] = self::encode( $data['fields'] );
+		}
+		if ( isset( $data['ip'] ) && '' !== $data['ip'] && is_string( $data['ip'] ) ) {
+			$packed     = @inet_pton( $data['ip'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- false for an invalid one.
+			$data['ip'] = false !== $packed ? $packed : null;
+		}
+		$row = array();
+		foreach ( array_intersect_key( self::columns(), $data ) as $col => $format ) {
+			$row[ $col ] = self::fit( $col, $data[ $col ] );
+			$formats[]   = $format;
+		}
+		return $row ? array( $row, $formats ) : array( array(), array() );
 	}
 
 	/**
@@ -211,29 +211,13 @@ class DFV_Store {
 		global $wpdb;
 		$table = DFV_Install::table_name();
 
-		list( $where_sql, $where_args ) = self::build_where( $args );
-
+		$where   = self::where( $args );
 		$orderby = self::sanitize_orderby( isset( $args['orderby'] ) ? $args['orderby'] : 'submitted_at' );
-		$order   = ( isset( $args['order'] ) && 'ASC' === strtoupper( $args['order'] ) ) ? 'ASC' : 'DESC';
-
-		$limit_sql = '';
-		$number    = isset( $args['number'] ) ? (int) $args['number'] : 0;
-		if ( $number > 0 ) {
-			$offset    = isset( $args['offset'] ) ? max( 0, (int) $args['offset'] ) : 0;
-			$limit_sql = $wpdb->prepare( ' LIMIT %d OFFSET %d', $number, $offset );
-		}
-
-		$sql = "SELECT * FROM {$table} {$where_sql} ORDER BY {$orderby} {$order}{$limit_sql}";
-
-		if ( ! empty( $where_args ) ) {
-			$sql = $wpdb->prepare( $sql, $where_args ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-		}
-
-		$rows = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
-		if ( ! $rows ) {
-			return array();
-		}
-		return array_map( array( __CLASS__, 'decode_row' ), $rows );
+		$order   = isset( $args['order'] ) && 'ASC' === strtoupper( $args['order'] ) ? 'ASC' : 'DESC';
+		$number  = isset( $args['number'] ) ? (int) $args['number'] : 0;
+		$limit   = $number > 0 ? $wpdb->prepare( ' LIMIT %d OFFSET %d', $number, isset( $args['offset'] ) ? max( 0, (int) $args['offset'] ) : 0 ) : '';
+		$rows    = $wpdb->get_results( "SELECT * FROM {$table} {$where} ORDER BY {$orderby} {$order}{$limit}", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		return array_map( array( __CLASS__, 'decode_row' ), (array) $rows );
 	}
 
 	/**
@@ -245,14 +229,8 @@ class DFV_Store {
 	public static function count( array $args = array() ) {
 		global $wpdb;
 		$table = DFV_Install::table_name();
-
-		list( $where_sql, $where_args ) = self::build_where( $args );
-
-		$sql = "SELECT COUNT(*) FROM {$table} {$where_sql}";
-		if ( ! empty( $where_args ) ) {
-			$sql = $wpdb->prepare( $sql, $where_args ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-		}
-		return (int) $wpdb->get_var( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+		$where = self::where( $args );
+		return (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} {$where}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 	}
 
 	/**
@@ -265,30 +243,10 @@ class DFV_Store {
 	public static function update_fields( $id, array $fields ) {
 		global $wpdb;
 
-		$columns = self::columns();
-		$set     = array();
-		$formats = array();
-
-		if ( isset( $fields['fields'] ) && is_array( $fields['fields'] ) ) {
-			$fields['fields'] = self::encode( $fields['fields'] );
-		}
-		if ( isset( $fields['ip'] ) && '' !== $fields['ip'] && is_string( $fields['ip'] ) ) {
-			$packed        = @inet_pton( $fields['ip'] ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-			$fields['ip']  = ( false !== $packed ) ? $packed : null;
-		}
-
-		foreach ( $columns as $col => $format ) {
-			if ( ! array_key_exists( $col, $fields ) ) {
-				continue;
-			}
-			$set[ $col ] = self::fit( $col, $fields[ $col ] );
-			$formats[]   = $format;
-		}
-
-		if ( empty( $set ) ) {
+		list( $set, $formats ) = self::ready( $fields );
+		if ( ! $set ) {
 			return false;
 		}
-
 		$ok = $wpdb->update( DFV_Install::table_name(), $set, array( 'id' => (int) $id ), $formats, array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
 		return ( false !== $ok );
 	}
@@ -407,9 +365,8 @@ class DFV_Store {
 	public static function stamp( array $args ) {
 		global $wpdb;
 		$table = DFV_Install::table_name();
-		list( $where_sql, $where_args ) = self::build_where( $args );
-		$sql = "SELECT COUNT(*) AS c, SUM(id) AS a, MAX(id) AS z FROM {$table} {$where_sql}";
-		return implode( '-', array_map( 'intval', (array) $wpdb->get_row( $where_args ? $wpdb->prepare( $sql, $where_args ) : $sql, ARRAY_A ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+		$where = self::where( $args );
+		return implode( '-', array_map( 'intval', (array) $wpdb->get_row( "SELECT COUNT(*) AS c, SUM(id) AS a, MAX(id) AS z FROM {$table} {$where}", ARRAY_A ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 	}
 
 	/**
@@ -421,9 +378,8 @@ class DFV_Store {
 	public static function span( array $args ) {
 		global $wpdb;
 		$table = DFV_Install::table_name();
-		list( $where_sql, $where_args ) = self::build_where( $args );
-		$sql = "SELECT COUNT(*) AS c, MIN(submitted_at) AS a, MAX(submitted_at) AS z FROM {$table} {$where_sql}";
-		$row = $wpdb->get_row( $where_args ? $wpdb->prepare( $sql, $where_args ) : $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+		$where = self::where( $args );
+		$row   = $wpdb->get_row( "SELECT COUNT(*) AS c, MIN(submitted_at) AS a, MAX(submitted_at) AS z FROM {$table} {$where}", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 		return array(
 			'open'  => isset( $row['c'] ) ? (int) $row['c'] : 0,
 			'first' => self::unix( isset( $row['a'] ) ? $row['a'] : '' ),
@@ -837,33 +793,13 @@ class DFV_Store {
 	public static function form_counts( array $args, $limit ) {
 		global $wpdb;
 		$table = DFV_Install::table_name();
-		list( $where_sql, $where_args ) = self::build_where( $args );
-		$sql = "SELECT form_id, CASE WHEN form_id = '' THEN page_id ELSE 0 END AS page_id, COUNT(*) AS c FROM {$table} {$where_sql} GROUP BY 1, 2 ORDER BY c DESC";
-		if ( $where_args ) {
-			$sql = $wpdb->prepare( $sql, $where_args ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-		}
-		$out = array();
-		foreach ( (array) $wpdb->get_results( $sql, ARRAY_A ) as $row ) { // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
+		$where = self::where( $args );
+		$out   = array();
+		foreach ( (array) $wpdb->get_results( "SELECT form_id, CASE WHEN form_id = '' THEN page_id ELSE 0 END AS page_id, COUNT(*) AS c FROM {$table} {$where} GROUP BY 1, 2 ORDER BY c DESC", ARRAY_A ) as $row ) { // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
 			$out[ self::form_key( $row ) ] = (int) $row['c'];
 		}
 		unset( $out[''] );
 		return array_slice( $out, 0, $limit, true );
-	}
-
-	/**
-	 * Distinct non-empty values of a whitelisted column (filter dropdowns).
-	 *
-	 * @param string $column Column name.
-	 * @return array
-	 */
-	public static function distinct( $column ) {
-		global $wpdb;
-		$allowed = array( 'source', 'form_id', 'form_name', 'utm_source', 'utm_campaign', 'device', 'status' );
-		if ( ! in_array( $column, $allowed, true ) ) {
-			return array();
-		}
-		$table = DFV_Install::table_name();
-		return (array) $wpdb->get_col( "SELECT DISTINCT {$column} FROM {$table} WHERE {$column} <> '' ORDER BY {$column} ASC" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- column whitelisted above.
 	}
 
 	/**
@@ -893,16 +829,12 @@ class DFV_Store {
 			}
 		}
 
-		list( $where_sql, $where_args ) = self::build_where( array( 'copies' => true ) + $args );
-		if ( '' === $where_sql ) {
+		$where = self::where( array( 'copies' => true ) + $args );
+		if ( '' === $where ) {
 			return 0; // No filters => refuse.
 		}
 		$count = self::count( $args ); // What the person sees: each enquiry once.
-
-		if ( ! empty( $where_args ) ) {
-			$where_sql = $wpdb->prepare( $where_sql, $where_args ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-		}
-		if ( false === self::remove( substr( $where_sql, strlen( 'WHERE ' ) ) ) ) {
+		if ( false === self::remove( substr( $where, strlen( 'WHERE ' ) ) ) ) {
 			return 0;
 		}
 		self::delete_orphans();
@@ -925,23 +857,10 @@ class DFV_Store {
 			return array();
 		}
 		$table = DFV_Install::table_name();
-
-		list( $where_sql, $where_args ) = self::build_where( $args );
-
-		$sql = "SELECT {$column} AS v, COUNT(*) AS c FROM {$table} {$where_sql} GROUP BY {$column} ORDER BY c DESC";
-		if ( $limit > 0 ) {
-			$sql .= $wpdb->prepare( ' LIMIT %d', $limit );
-		}
-		if ( ! empty( $where_args ) ) {
-			$sql = $wpdb->prepare( $sql, $where_args ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-		}
-
-		$rows = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
-		$out  = array();
-		foreach ( (array) $rows as $row ) {
-			$out[ (string) $row['v'] ] = (int) $row['c'];
-		}
-		return $out;
+		$where = self::where( $args );
+		$limit = $limit > 0 ? $wpdb->prepare( ' LIMIT %d', $limit ) : '';
+		$rows  = $wpdb->get_results( "SELECT {$column} AS v, COUNT(*) AS c FROM {$table} {$where} GROUP BY {$column} ORDER BY c DESC{$limit}", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- column whitelisted above.
+		return array_map( 'intval', array_column( (array) $rows, 'c', 'v' ) );
 	}
 
 	/**
@@ -969,21 +888,27 @@ class DFV_Store {
 			return array();
 		}
 
-		list( $where_sql, $where_args ) = self::build_where( $args );
-
-		$sql = "SELECT submitted_at FROM {$table} {$where_sql}";
-		if ( ! empty( $where_args ) ) {
-			$sql = $wpdb->prepare( $sql, $where_args ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
-		}
-
-		$rows = $wpdb->get_col( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
-		$out  = array();
+		$where = self::where( $args );
+		$rows  = $wpdb->get_col( "SELECT submitted_at FROM {$table} {$where}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+		$out   = array();
 		foreach ( (array) $rows as $gmt ) {
 			$day = self::local_time( $gmt, 'Y-m-d' );
 			$out[ $day ] = isset( $out[ $day ] ) ? $out[ $day ] + 1 : 1;
 		}
 		ksort( $out );
 		return $out;
+	}
+
+	/**
+	 * The filters as SQL, with their values in it.
+	 *
+	 * @param array $args Filters (see query()).
+	 * @return string Starts with WHERE. Empty without a filter.
+	 */
+	protected static function where( array $args ) {
+		global $wpdb;
+		list( $sql, $values ) = self::build_where( $args );
+		return $values ? $wpdb->prepare( $sql, $values ) : $sql; // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
 	/**

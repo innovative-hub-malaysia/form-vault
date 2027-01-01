@@ -79,12 +79,10 @@ final class DFV_Plugin {
 
 		// --- Attach the capture side. ---------------------------------------.
 		if ( in_array( 'divi', $sources, true ) ) {
-			$divi = new DFV_Source_Divi();
-			$divi->register();
+			( new DFV_Source_Divi() )->register();
 		}
 		if ( in_array( 'cf7', $sources, true ) ) {
-			$cf7 = new DFV_Source_CF7();
-			$cf7->register();
+			( new DFV_Source_CF7() )->register();
 		}
 
 		DFV_Attribution::init();
@@ -96,30 +94,12 @@ final class DFV_Plugin {
 	 * Require class files.
 	 */
 	protected function includes() {
-		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-settings.php';
-		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-store.php';
-		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-files.php';
-		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-marks.php';
-		require_once DFV_PLUGIN_DIR . 'includes/capture/interface-dfv-source.php';
-		require_once DFV_PLUGIN_DIR . 'includes/capture/class-dfv-capture.php';
-		require_once DFV_PLUGIN_DIR . 'includes/capture/class-dfv-source-divi.php';
-		require_once DFV_PLUGIN_DIR . 'includes/capture/class-dfv-source-cf7.php';
-		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-attribution.php';
-		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-spam.php';
-		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-ga4.php';
-		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-formtest.php';
-		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-cleanup.php';
-		require_once DFV_PLUGIN_DIR . 'includes/class-dfv-privacy.php';
-
+		$files = array( 'class-dfv-settings', 'class-dfv-store', 'class-dfv-files', 'class-dfv-marks', 'capture/interface-dfv-source', 'capture/class-dfv-capture', 'capture/class-dfv-source-divi', 'capture/class-dfv-source-cf7', 'class-dfv-attribution', 'class-dfv-spam', 'class-dfv-ga4', 'class-dfv-formtest', 'class-dfv-cleanup', 'class-dfv-privacy' );
 		if ( is_admin() ) {
-			require_once DFV_PLUGIN_DIR . 'includes/class-dfv-import.php';
-			require_once DFV_PLUGIN_DIR . 'includes/class-dfv-onboarding.php';
-			require_once DFV_PLUGIN_DIR . 'includes/admin/class-dfv-ui.php';
-			require_once DFV_PLUGIN_DIR . 'includes/admin/class-dfv-fields.php';
-			require_once DFV_PLUGIN_DIR . 'includes/admin/class-dfv-csv.php';
-			require_once DFV_PLUGIN_DIR . 'includes/admin/class-dfv-admin-list.php';
-			require_once DFV_PLUGIN_DIR . 'includes/admin/class-dfv-admin-analytics.php';
-			require_once DFV_PLUGIN_DIR . 'includes/admin/class-dfv-settings-page.php';
+			$files = array_merge( $files, array( 'class-dfv-import', 'class-dfv-onboarding', 'admin/class-dfv-ui', 'admin/class-dfv-fields', 'admin/class-dfv-csv', 'admin/class-dfv-admin-list', 'admin/class-dfv-admin-analytics', 'admin/class-dfv-guide', 'admin/class-dfv-settings-page' ) );
+		}
+		foreach ( $files as $file ) {
+			require_once DFV_PLUGIN_DIR . 'includes/' . $file . '.php';
 		}
 	}
 
@@ -162,11 +142,7 @@ final class DFV_Plugin {
 	/**
 	 * Is Divi (theme or the Divi Builder plugin) active?
 	 *
-	 * Divi's builder core defines these constants / functions once it loads,
-	 * whether it arrives via the Divi or Extra theme or the standalone Divi
-	 * Builder plugin. We check the presence of the builder, not a specific
-	 * version. The exact contact-form submit hook is confirmed against the
-	 * installed version in Stage 1 - this guard only answers "is Divi here".
+	 * It can come with the theme Divi or Extra, or with the plugin Divi Builder. Any version.
 	 *
 	 * @return bool
 	 */

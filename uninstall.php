@@ -43,20 +43,8 @@ if ( ! class_exists( 'DFV_Install', false ) ) {
 DFV_Install::drop_table();
 
 // Remove our options.
-delete_option( 'dfv_settings' );
-delete_option( 'dfv_version' );
-delete_option( 'dfv_db_version' );
-delete_option( 'dfv_install_error' );
-delete_option( 'dfv_import_state' );
-delete_option( 'dfv_import_copied' );
-delete_option( 'dfv_checked' );
-delete_option( 'dfv_folded' );
-delete_option( 'dfv_onboarding_pending' );
-delete_option( 'dfv_saving_since' );
-delete_option( 'dfv_delete_plan' );
-delete_option( 'dfv_cleanup_log' );
-delete_option( 'dfv_files_left' );
-delete_option( 'dfv_files_log' );
-delete_option( 'form_vault_home' );
+foreach ( array( 'dfv_settings', 'dfv_version', 'dfv_db_version', 'dfv_install_error', 'dfv_import_state', 'dfv_import_copied', 'dfv_checked', 'dfv_folded', 'dfv_onboarding_pending', 'dfv_saving_since', 'dfv_delete_plan', 'dfv_cleanup_log', 'dfv_files_left', 'dfv_files_log', 'form_vault_home' ) as $dfv_option ) {
+	delete_option( $dfv_option );
+}
 wp_clear_scheduled_hook( 'dfv_cleanup' );
 delete_transient( 'dfv_import_result' );

@@ -2,7 +2,7 @@
 /**
  * First-activation onboarding: offer the one-click import.
  *
- * Flow (SPEC 5.1b): on first activation, if old "Divi Contact Form DB" data is
+ * On first activation, if old "Divi Contact Form DB" data is
  * detected, an admin notice offers a one-click Import. It copies the history in
  * pieces, one per page load (the Data & Privacy tab shows how far it is), and
  * when everything is copied it deactivates the old plugin; if that is not

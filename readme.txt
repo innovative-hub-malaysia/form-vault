@@ -4,7 +4,7 @@ Tags: contact form, leads, contact form 7, divi, ga4
 Requires at least: 5.8
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.3.0
+Stable tag: 2.3.1
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,6 +43,10 @@ in the folder of that plugin. Form Vault offers them on the page of the enquiry 
 deletes them with it.
 
 == Changelog ==
+
+= 2.3.1 =
+* Changed: the code is tidied up and shorter. Nothing on the screens, in the
+  settings or in the saved enquiries is different.
 
 = 2.3.0 =
 * New: a file that a visitor sent through the old plugin "Advanced CF7 DB" can be

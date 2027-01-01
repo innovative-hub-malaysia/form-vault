@@ -119,27 +119,19 @@ class DFV_Install {
 		// Both are only for a new table: dbDelta never changes the kind of one that is there.
 		dbDelta( $sql );
 
-		// dbDelta fails SILENTLY - never trust it. Verify the table actually
-		// exists; if not, run a direct CREATE to capture the real DB error,
-		// and only stamp the schema version once the table is confirmed (so
-		// maybe_upgrade() keeps retrying instead of assuming success).
-		if ( self::table_exists() ) {
-			update_option( self::DB_VERSION_OPTION, self::DB_VERSION );
-			delete_option( self::ERROR_OPTION );
-			return;
+		// dbDelta fails SILENTLY - never trust it. When the table is not there, a direct CREATE brings the real error. The
+		// version is only written when the table is there, so maybe_upgrade() tries again until it is.
+		if ( ! self::table_exists() ) {
+			$wpdb->last_error = '';
+			$wpdb->query( str_replace( array( 'CREATE TABLE', ' ENGINE=InnoDB ROW_FORMAT=DYNAMIC' ), array( 'CREATE TABLE IF NOT EXISTS', '' ), $sql ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- DDL, schema constant. A server without InnoDB takes its own kind.
+			$error = $wpdb->last_error;
+			if ( ! self::table_exists() ) {
+				update_option( self::ERROR_OPTION, $error ? $error : 'unknown - table missing after CREATE with no DB error reported' );
+				return;
+			}
 		}
-
-		$wpdb->last_error = '';
-		$direct_sql       = str_replace( array( 'CREATE TABLE', ' ENGINE=InnoDB ROW_FORMAT=DYNAMIC' ), array( 'CREATE TABLE IF NOT EXISTS', '' ), $sql ); // A server without InnoDB takes its own kind.
-		$wpdb->query( $direct_sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- DDL, schema constant.
-
-		if ( self::table_exists() ) {
-			update_option( self::DB_VERSION_OPTION, self::DB_VERSION );
-			delete_option( self::ERROR_OPTION );
-			return;
-		}
-
-		update_option( self::ERROR_OPTION, $wpdb->last_error ? $wpdb->last_error : 'unknown - table missing after CREATE with no DB error reported' );
+		update_option( self::DB_VERSION_OPTION, self::DB_VERSION );
+		delete_option( self::ERROR_OPTION );
 	}
 
 	/**

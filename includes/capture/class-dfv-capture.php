@@ -11,8 +11,8 @@
  * adapter or site-specific tweak composes the same way):
  *
  *   - filter `dfv_capture_submission` : mutate the normalised submission early.
- *   - filter `dfv_capture_attribution`: supply attribution columns (Stage 3).
- *   - filter `dfv_capture_is_spam`    : return true to flag the row as spam (Stage 4).
+ *   - filter `dfv_capture_attribution`: the campaign, from DFV_Attribution.
+ *   - filter `dfv_capture_is_spam`    : true = spam, from DFV_Spam.
  *   - action `dfv_submission_captured`: fires with ($id, $row) after insert (GA4 rides this).
  *   - action `dfv_test_captured`      : the same for a form test. A test is not a lead, so nobody is told about one.
  *
@@ -56,7 +56,6 @@ class DFV_Capture {
 		// Looked up now, while the row has only what the visitor filled in.
 		$is_test = DFV_Formtest::is_test( $row['fields'] );
 
-		// --- Attribution (Stage 3 supplies this via the filter). -----------.
 		$attribution = apply_filters( 'dfv_capture_attribution', array(), $submission );
 		foreach ( array( 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content' ) as $utm ) {
 			if ( ! empty( $attribution[ $utm ] ) ) {
@@ -80,7 +79,6 @@ class DFV_Capture {
 			$row['fields']['_mail'] = sanitize_key( $submission['mail'] );
 		}
 
-		// --- Device / UA / IP, honouring the privacy settings. -------------.
 		$ua            = isset( $_SERVER['HTTP_USER_AGENT'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) ) : '';
 		$row['device'] = self::device_from_ua( $ua );
 		if ( DFV_Settings::get( 'store_user_agent' ) ) {
@@ -93,7 +91,6 @@ class DFV_Capture {
 			}
 		}
 
-		// --- Spam (Stage 4 decides via the filter). -------------------------.
 		$row['is_spam'] = apply_filters( 'dfv_capture_is_spam', false, $row, $submission ) ? DFV_Store::SPAM : DFV_Store::LEAD;
 		if ( $is_test ) {
 			$row['is_spam'] = DFV_Store::TEST;
@@ -202,6 +199,29 @@ class DFV_Capture {
 		}
 		$key = preg_replace( '/[^\p{L}\p{M}\p{N}_\s-]+/u', '', str_replace( '.', '-', $label ) );
 		return trim( (string) preg_replace( '/[\s-]+/u', '-', (string) $key ), '-' );
+	}
+
+	/**
+	 * The fields as Divi gives them: field_id => label and value, or only a value. The label becomes the name of the field,
+	 * because a person can read it. A second one with the same label gets its field_id behind it.
+	 *
+	 * @param mixed    $list Fields. Everything else gives an empty list.
+	 * @param callable $name Makes the name from a label.
+	 * @return array Name => value as it came. What has no value is left out.
+	 */
+	public static function labelled( $list, $name ) {
+		$out = array();
+		foreach ( is_array( $list ) ? $list : array() as $id => $one ) {
+			$value = is_array( $one ) ? ( isset( $one['value'] ) ? $one['value'] : null ) : ( is_scalar( $one ) ? $one : null );
+			if ( null === $value ) {
+				continue;
+			}
+			$label       = is_array( $one ) && ! empty( $one['label'] ) && is_scalar( $one['label'] ) ? call_user_func( $name, (string) $one['label'] ) : '';
+			$id          = is_string( $id ) || '' !== $label ? (string) $id : 'field_' . $id;
+			$key         = '' === $label ? $id : ( isset( $out[ $label ] ) ? $label . '_' . $id : $label );
+			$out[ $key ] = $value;
+		}
+		return $out;
 	}
 
 	/**

@@ -12,12 +12,8 @@
  *      input into every Divi Contact Form (client-side only; Divi's markup is
  *      untouched on the server). Humans never see it; a bot that blind-fills
  *      the form does. Non-empty => spam.
- *   2. DIVI'S OWN SIGNAL - Divi validates its basic captcha / spam services
- *      BEFORE the submit hook fires, so a captcha-failing submission never
- *      reaches us at all (the adapter also skips error-flagged fires). That
- *      protection is implicit; the toggle exists so a future Divi version
- *      that exposes an explicit result can be honoured here. TO-VERIFY on
- *      the installed Divi.
+ *   2. DIVI'S OWN SIGNAL - Divi looks at its captcha before the submit hook,
+ *      and the adapter leaves out what Divi refused. So that never comes here.
  *   3. HEURISTICS - cheap tells (link stuffing, bbcode, no letters) for the
  *      bots that pass 1 and 2.
  *

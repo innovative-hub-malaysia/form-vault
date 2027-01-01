@@ -2,26 +2,18 @@
 /**
  * Divi Contact Form adapter (v1) - the only file that knows Divi's hooks.
  *
- * ====================== HOOK SIGNATURE - CONFIRMED =======================
- * Confirmed 2026-07-28 against the reference implementation (wp.org
- * "Contact Form DB Divi" v1.4.1, which rides the same hook and declares
- * Divi 4 + Divi 5 compatibility):
+ * What Divi 4 and 5 give:
  *
  *   do_action( 'et_pb_contact_form_submit',
- *       $processed_fields_values, // array: field_id => [ 'label' => ..., 'value' => ... ]
- *       $et_contact_error,        // truthy when validation/captcha FAILED (fires either way)
- *       $contact_form_info        // array: contact_form_id / contact_form_unique_id ...
+ *       $processed_fields_values, // field_id => array( 'label' => ..., 'value' => ... )
+ *       $et_contact_error,        // True when something is missing or the captcha is wrong. The hook fires anyway.
+ *       $contact_form_info        // contact_form_id, contact_form_unique_id, ...
  *   );
  *
- * The adapter stays defensively written (arg-count tolerant, shape-tolerant)
- * so a future Divi drift degrades to a partial record, never a fatal. Final
- * sanity check = the first live submission on the target site (QA 2).
- * =========================================================================
+ * Another shape must give an incomplete enquiry and never an error on the page.
  *
- * Divi submits its Contact Form as a normal POST back to the same page, so
- * cookies (our attribution) and $_POST (our honeypot) ride along natively.
- * The notification email remains entirely Divi's job; this adapter runs
- * regardless of whether that email succeeds - that is the resilience win.
+ * Divi sends its form to the same page, so our cookie (campaign) and our hidden field (honeypot) come with it. The email
+ * is the work of Divi, and the enquiry is saved with or without it.
  *
  * @package FormVault
  */
@@ -58,19 +50,14 @@ class DFV_Source_Divi implements DFV_Source_Interface {
 	 * @param mixed $form_info        Expected array with contact_form_id / post_id etc.
 	 */
 	public function on_submit( $processed_fields = array(), $contact_error = null, $form_info = array() ) {
-		// Divi fires this for failed validations too (TO-VERIFY) - a rejected
-		// submission never reached the site owner, so we skip it. Truthy check
-		// on purpose: whether Divi passes true or 1, we skip; if the installed
-		// Divi fires only on success, this guard is simply never true.
+		// Divi fires this also when something in the form is wrong. Then nobody got an enquiry.
 		if ( $contact_error ) {
 			return;
 		}
 
 		$fields = $this->normalise_fields( $processed_fields );
 
-		// A submission with no readable fields is worthless noise - and the
-		// most likely symptom of a signature drift. Store nothing rather than
-		// an empty shell; the QA matrix checks this path on the real site.
+		// Nothing to read: save nothing, not an empty enquiry.
 		if ( empty( $fields ) ) {
 			return;
 		}
@@ -80,21 +67,8 @@ class DFV_Source_Divi implements DFV_Source_Interface {
 
 		// Prefer the stable unique id (survives page edits); fall back to the
 		// per-page index id.
-		$form_id = '';
-		foreach ( array( 'contact_form_unique_id', 'contact_form_id', 'contact_form_number' ) as $id_key ) {
-			if ( ! empty( $info[ $id_key ] ) && is_scalar( $info[ $id_key ] ) ) {
-				$form_id = (string) $info[ $id_key ];
-				break;
-			}
-		}
-
-		$form_name = '';
-		foreach ( array( 'title', 'contact_form_title', 'form_title' ) as $name_key ) {
-			if ( ! empty( $info[ $name_key ] ) && is_scalar( $info[ $name_key ] ) ) {
-				$form_name = (string) $info[ $name_key ];
-				break;
-			}
-		}
+		$form_id   = self::first( $info, array( 'contact_form_unique_id', 'contact_form_id', 'contact_form_number' ) );
+		$form_name = self::first( $info, array( 'title', 'contact_form_title', 'form_title' ) );
 
 		// Divi 4 gives no name. The title of the page says more than an id, with a number for the second form on a page.
 		if ( '' === $form_name && $post_id ) {
@@ -119,51 +93,32 @@ class DFV_Source_Divi implements DFV_Source_Interface {
 	}
 
 	/**
-	 * Normalise Divi's processed-fields structure into a flat key => value map.
+	 * The first of these values that is there.
 	 *
-	 * Tolerates three shapes (TO-VERIFY which one the installed Divi uses):
-	 *   1. field_id => array( 'value' => ..., 'label' => ... )  (expected)
-	 *   2. field_id => scalar value
-	 *   3. anything else -> skipped
+	 * @param array    $info Values.
+	 * @param string[] $keys Their names, the best one first.
+	 * @return string
+	 */
+	protected static function first( array $info, array $keys ) {
+		foreach ( $keys as $key ) {
+			if ( ! empty( $info[ $key ] ) && is_scalar( $info[ $key ] ) ) {
+				return (string) $info[ $key ];
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * The fields as name => value, see DFV_Capture::labelled().
 	 *
-	 * When a label is present we key by a slug of the label (human-readable in
-	 * the backend); the raw field id is kept as a suffix on collision.
-	 *
-	 * @param mixed $processed_fields Raw hook payload.
+	 * @param mixed $processed_fields What the hook gives.
 	 * @return array
 	 */
 	protected function normalise_fields( $processed_fields ) {
-		if ( ! is_array( $processed_fields ) ) {
-			return array();
-		}
-
-		$fields = array();
-		foreach ( $processed_fields as $field_id => $payload ) {
-			$key   = is_string( $field_id ) ? $field_id : 'field_' . (string) $field_id;
-			$value = null;
-
-			if ( is_array( $payload ) ) {
-				if ( array_key_exists( 'value', $payload ) ) {
-					$value = $payload['value'];
-				}
-				if ( ! empty( $payload['label'] ) && is_scalar( $payload['label'] ) ) {
-					$label_key = DFV_Capture::label_key( (string) $payload['label'] );
-					if ( '' !== $label_key ) {
-						$key = isset( $fields[ $label_key ] ) ? $label_key . '_' . $field_id : $label_key;
-					}
-				}
-			} elseif ( is_scalar( $payload ) ) {
-				$value = $payload;
-			}
-
-			if ( null === $value ) {
-				continue;
-			}
-
-			$value          = wp_unslash( $value ); // Divi takes it from $_POST as it is, with the backslashes that WordPress adds.
+		$fields = array_map( 'wp_unslash', DFV_Capture::labelled( $processed_fields, array( 'DFV_Capture', 'label_key' ) ) ); // Divi takes them from $_POST as they are, with the backslashes that WordPress adds.
+		foreach ( $fields as $key => $value ) {
 			$fields[ $key ] = is_array( $value ) ? $value : (string) $value; // DFV_Capture makes texts of a list.
 		}
-
 		return $fields;
 	}
 }

@@ -269,15 +269,7 @@ class DFV_Cleanup {
 	 * @return array List of time, leads, tests. Oldest first.
 	 */
 	public static function log() {
-		$log = get_option( self::LOG_OPTION, array() );
-		return is_array( $log ) ? array_values(
-			array_filter(
-				$log,
-				static function ( $line ) {
-					return isset( $line['time'], $line['leads'], $line['tests'] ) && is_int( $line['time'] ) && is_int( $line['leads'] ) && is_int( $line['tests'] );
-				}
-			)
-		) : array();
+		return DFV_Settings::lines( self::LOG_OPTION, array( 'time', 'leads', 'tests' ) );
 	}
 
 	/**

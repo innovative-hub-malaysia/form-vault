@@ -103,6 +103,24 @@ class DFV_Settings {
 	}
 
 	/**
+	 * A list that is saved in an option, without the lines that are broken.
+	 *
+	 * @param string $option Option.
+	 * @param array  $keys   What must be a whole number in each line.
+	 * @return array[] The oldest first, as it was saved.
+	 */
+	public static function lines( $option, array $keys ) {
+		$all = get_option( $option );
+		$out = array();
+		foreach ( is_array( $all ) ? $all : array() as $line ) {
+			if ( is_array( $line ) && count( $keys ) === count( array_filter( array_intersect_key( $line, array_flip( $keys ) ), 'is_int' ) ) ) {
+				$out[] = $line;
+			}
+		}
+		return $out;
+	}
+
+	/**
 	 * Persist a full settings array (already sanitised by the caller).
 	 *
 	 * @param array $settings Settings to save.

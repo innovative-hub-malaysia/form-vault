@@ -227,15 +227,7 @@ class DFV_Marks {
 	 * @return array[] Pairs of Unix times, the first one first.
 	 */
 	public static function periods() {
-		$all = get_option( self::PERIODS_OPTION );
-		return is_array( $all ) ? array_values(
-			array_filter(
-				$all,
-				static function ( $one ) {
-					return is_array( $one ) && isset( $one[0], $one[1] ) && is_int( $one[0] ) && is_int( $one[1] );
-				}
-			)
-		) : array();
+		return DFV_Settings::lines( self::PERIODS_OPTION, array( 0, 1 ) );
 	}
 
 	/**

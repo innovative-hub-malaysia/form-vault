@@ -253,15 +253,7 @@ class DFV_Files {
 	 * @return array[] List of time and id (number of the enquiry). Oldest first.
 	 */
 	public static function log() {
-		$log = get_option( self::LOG_OPTION );
-		return is_array( $log ) ? array_values(
-			array_filter(
-				$log,
-				static function ( $line ) {
-					return isset( $line['time'], $line['id'] ) && is_int( $line['time'] ) && is_int( $line['id'] );
-				}
-			)
-		) : array();
+		return DFV_Settings::lines( self::LOG_OPTION, array( 'time', 'id' ) );
 	}
 
 	/**

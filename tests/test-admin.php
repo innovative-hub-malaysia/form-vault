@@ -411,7 +411,7 @@ class Danger {
 }
 
 group( 'Import', static function () {
-	$decode = new ReflectionMethod( 'DFV_Import', 'decode_blob' );
+	$decode = new ReflectionMethod( 'DFV_Import_Other', 'decode_blob' );
 	$array  = new ReflectionMethod( 'DFV_Import', 'to_array' );
 	if ( PHP_VERSION_ID < 80100 ) {
 		$decode->setAccessible( true );
