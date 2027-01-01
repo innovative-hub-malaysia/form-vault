@@ -113,7 +113,9 @@ class DFV_Attribution {
 		$touch     = isset( $cookie[ $primary ] ) && is_array( $cookie[ $primary ] ) ? $cookie[ $primary ] : array();
 		$secondary = ( 'l' === $primary ) ? 'f' : 'l';
 
-		$attribution = array_merge( $attribution, self::columns( $touch ) );
+		foreach ( self::columns( $touch ) as $column => $value ) {
+			$attribution[ $column ] = $value; // Not array_merge(): another plugin on this filter can give null.
+		}
 
 		if ( ! empty( $cookie['lp'] ) && is_scalar( $cookie['lp'] ) ) {
 			$attribution['landing_page'] = esc_url_raw( (string) $cookie['lp'] );

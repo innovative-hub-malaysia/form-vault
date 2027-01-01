@@ -72,6 +72,15 @@ group( 'Spam and figures', static function () {
 	same( 'one GA4 event', 1, substr_count( $GLOBALS['inline'], 'dfvLeadEvent' ) );
 } );
 
+group( 'Another plugin gives nothing back on our filter', static function () {
+	$_COOKIE['dfv_attr'] = addslashes( json_encode( array( 'l' => array( 's' => 'google' ) ) ) );
+	$null = static function () {};
+	add_filter( 'dfv_capture_attribution', $null, 5 );
+	lead( array( 'a' => 'b' ) );
+	remove_filter( 'dfv_capture_attribution', $null, 5 );
+	same( 'saved, with its campaign', array( 'b', 'google' ), array( rows()[0]['fields']['a'], rows()[0]['utm_source'] ) );
+} );
+
 group( 'Since when', static function () {
 	lead( array( 'a' => 'b' ), array() );
 	$GLOBALS['wpdb']->query( "UPDATE wp_dfv_submissions SET submitted_at = '2026-03-01 00:00:00'" );

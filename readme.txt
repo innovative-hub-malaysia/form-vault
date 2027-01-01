@@ -47,6 +47,8 @@ deletes them with it.
 = 2.3.1 =
 * Changed: the code is tidied up and shorter. Nothing on the screens, in the
   settings or in the saved enquiries is different.
+* Fixed: when the table cannot be created, the notice shows the real error of the
+  database.
 
 = 2.3.0 =
 * New: a file that a visitor sent through the old plugin "Advanced CF7 DB" can be

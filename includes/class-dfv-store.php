@@ -860,7 +860,11 @@ class DFV_Store {
 		$where = self::where( $args );
 		$limit = $limit > 0 ? $wpdb->prepare( ' LIMIT %d', $limit ) : '';
 		$rows  = $wpdb->get_results( "SELECT {$column} AS v, COUNT(*) AS c FROM {$table} {$where} GROUP BY {$column} ORDER BY c DESC{$limit}", ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery -- column whitelisted above.
-		return array_map( 'intval', array_column( (array) $rows, 'c', 'v' ) );
+		$out   = array();
+		foreach ( (array) $rows as $row ) {
+			$out[ (string) $row['v'] ] = (int) $row['c'];
+		}
+		return $out;
 	}
 
 	/**
