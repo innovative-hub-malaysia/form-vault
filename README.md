@@ -274,7 +274,8 @@ one: `fv-file-2`, `fv-file-photo`). A field inside a Divi form has no CSS class 
 - The browser sends the file at once to `admin-ajax.php?action=dfv_upload`. That address is open to everybody, but it
   takes a file only with the proof that is in a page with such a field. Limits: 20 files an hour and 50 a day from one IP
   address (filter `dfv_uploads_per_ip`), 1,000 files or 1 GB a day for the website, and 200 MB of the disk stay free.
-  Somebody with many addresses can still fill 1 GB a day, and he leaves an enquiry for every file that stays.
+  So two addresses can still fill 1 GB a day, but they leave an enquiry for every file that stays. The 200 MB are those
+  of the disk of the server, not of the hosting package.
 - Behind a proxy or Cloudflare all visitors can have the same IP address for PHP. Then use the filter `dfv_client_ip`.
 - Files wait in `uploads/form-vault-files/new/`, one day. When Divi accepts the form, they move to
   `uploads/form-vault-files/fv-<32 letters and digits>.<jpg|png|pdf>`, and the lead gets the note `_files`.

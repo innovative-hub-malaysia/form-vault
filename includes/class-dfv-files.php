@@ -205,6 +205,15 @@ class DFV_Files {
 	}
 
 	/**
+	 * The files of Divi forms that are with an enquiry.
+	 *
+	 * @return string[] Paths.
+	 */
+	public static function own_paths() {
+		return (array) self::in_folder( self::OWN );
+	}
+
+	/**
 	 * Where a file is on the server.
 	 *
 	 * @param string $name Name from of().

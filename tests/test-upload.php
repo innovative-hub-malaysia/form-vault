@@ -99,7 +99,7 @@ function divi_field( $id, $required = true, $title = 'Your IC', $type = 'text', 
  * The visitor sends the form, in the order of Divi: first its fields, then its check, its email, its hook.
  *
  * @param array $files    Id of the field => text and secret.
- * @param array $more     hidden (ids that the visitor did not see), refuse, no_mail, optional, labels (id => what the browser says).
+ * @param array $more     hidden (ids that the visitor did not see), refuse, no_mail, optional, labels (id => what the browser says), number (of the form, for Divi's hook).
  * @return array html, mail (null = none), id.
  */
 function divi_form( $files, $more = array() ) {
@@ -130,7 +130,7 @@ function divi_form( $files, $more = array() ) {
 		$fields[ $id ] = array( 'label' => isset( $more['labels'][ $id ] ) ? $more['labels'][ $id ] : ( 'name' === $id ? 'Name' : 'File ' . $id ), 'value' => $value );
 	}
 	$before = DFV_Store::count();
-	do_action( 'et_pb_contact_form_submit', $fields, $error, array( 'contact_form_id' => 'f1', 'contact_form_number' => 0 ) );
+	do_action( 'et_pb_contact_form_submit', $fields, $error, array( 'contact_form_id' => 'f1', 'contact_form_number' => array_key_exists( 'number', $more ) ? $more['number'] : 0 ) );
 	DFV_Upload::settle(); // WordPress does it at the end of the request.
 	$all       = rows();
 	$out['id'] = DFV_Store::count() > $before ? (int) end( $all )['id'] : null;
@@ -165,8 +165,6 @@ group( 'Upload: what may come', static function () {
 		'nothing'             => '',
 		'a picture with PHP'  => PNG . '<?php echo 1;',
 		'a PDF with PHP'      => PDF . '<?PHP echo 1;',
-		'short PHP'           => PDF . '<?=system($_GET[1])?>',
-		'shorter PHP'         => PNG . "<?\nsystem('id');",
 		'only the first part' => "\x89PNG\r\n\x1A\nhello",
 		'GIF'                 => "GIF89a\x01\0\x01\0\0\0\0;",
 		'SVG'                 => '<svg xmlns="http://www.w3.org/2000/svg"/>',
@@ -180,7 +178,7 @@ group( 'Upload: what may come', static function () {
 	$there = own_files( '/new' );
 	same( 'no name and no ending of the visitor, and not the secret', array( 1, 1, false ), array( count( $there ), preg_match( '/^[0-9a-f]{64}\.png$/', $there[0] ), strpos( $there[0], substr( $ok, 3 ) ) ) );
 	$dir = ABSPATH . 'wp-content/uploads/form-vault-files';
-	same( 'by chance two signs of PHP in a picture', 'ok', substr( send_file( PNG . "<?=\x00\x91\xff <? \x01" ), 0, 2 ) );
+	same( 'by chance two signs of PHP in a picture', 'ok', substr( send_file( PNG . '<?= 12 and <? more' ), 0, 2 ) );
 	same( 'the browser cannot work out the name', false, is_file( "$dir/new/" . hash( 'sha256', 'dfv' . substr( $ok, 3 ) ) . '.png' ) );
 	same( 'closed', array( true, true, true, '0600' ), array( false !== strpos( file_get_contents( "$dir/.htaccess" ), 'Require all denied' ), is_file( "$dir/index.php" ), is_file( "$dir/new/index.php" ), substr( sprintf( '%o', fileperms( "$dir/new/{$there[0]}" ) ), -4 ) ) );
 	same( 'too big for PHP', array( '413 size', '413 size', '500 lost' ), array( send_file( PDF, null, UPLOAD_ERR_INI_SIZE ), send_file( PDF, null, UPLOAD_ERR_FORM_SIZE ), send_file( PDF, null, UPLOAD_ERR_PARTIAL ) ) );
@@ -286,6 +284,22 @@ group( 'Upload: no file without an enquiry', static function () {
 	same( 'the website takes the field out: the file has a field of its own', array( 1, 'ic.pdf' ), array( count( DFV_Files::of( DFV_Store::get( $got['id'] ) ) ), DFV_Store::get( $got['id'] )['fields']['file'] ) );
 	DFV_Store::delete( $got['id'] );
 
+	$no_note = static function ( $submission ) {
+		unset( $submission['files'] );
+		return $submission;
+	};
+	add_filter( 'dfv_capture_submission', $no_note );
+	$got = divi_form( array( 'fv-file' => array( 'ic.pdf', substr( send_file( PDF ), 3 ) ) ) );
+	remove_filter( 'dfv_capture_submission', $no_note );
+	same( 'the website does not want the file: it goes after a day', array( true, array(), 1 ), array( $got['id'] > 0, own_files(), count( own_files( '/new' ) ) ) );
+	DFV_Upload::sweep( -5 );
+
+	foreach ( array( null, array( 1 ) ) as $number ) { // Another Divi does not say the number of the form.
+		$got = divi_form( array( 'fv-file' => array( 'ic.pdf', substr( send_file( PDF ), 3 ) ) ), array( 'number' => $number ) );
+		same( 'no number of the form: the enquiry still has the file', 1, count( DFV_Files::of( DFV_Store::get( $got['id'] ) ) ) );
+		DFV_Store::delete( $got['id'] );
+	}
+
 	// Two forms on a page with the same Field ID, both in one request. Divi accepts only the first.
 	Upload_For_Test::next_page();
 	foreach ( array( PDF, PNG ) as $form => $data ) {
@@ -365,7 +379,7 @@ group( 'Upload: too big for an email, and a full database', static function () {
 	remove_filter( 'dfv_capture_submission', '__return_empty_array_for_test' );
 	same( 'not saved: the file goes after a day, like one without a form', array( 1, 2 ), array( count( own_files( '/new' ) ), count( own_files() ) ) );
 
-	foreach ( array( 403 => 'no', 404 => 'no', 200 => 'yes', 0 => 'unknown', 401 => 'unknown', 500 => 'unknown' ) as $code => $open ) {
+	foreach ( array( 403 => 'no', 404 => 'unknown', 200 => 'yes', 0 => 'unknown', 401 => 'unknown', 500 => 'unknown' ) as $code => $open ) {
 		delete_transient( 'dfv_upload_open' );
 		$GLOBALS['head']  = $code;
 		$GLOBALS['asked'] = array();

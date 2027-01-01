@@ -272,9 +272,10 @@ class DFV_Upload {
 	 * @return string Ending, empty when it is something else.
 	 */
 	public static function kind( $path ) {
-		// Two locks are stronger: the ending is ours, and the folder is closed. This one is for a server that is set up badly.
+		// What stops a program is that the ending is ours, the folder is closed, and nobody knows the name. This is only one
+		// more look. Do not look for "<?=" too: two or three signs stand by chance in many real photos, and these would be refused.
 		$data = (string) file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a file on this server, not over the limit.
-		if ( preg_match( '/<\?(?:php|[=\s][\x20-\x7e\s]{6})/i', $data ) ) { // A picture can have "<?=" by chance, but no text behind it.
+		if ( false !== stripos( $data, '<?php' ) ) {
 			return '';
 		}
 		if ( 0 === strpos( $data, '%PDF-' ) ) {
@@ -311,7 +312,7 @@ class DFV_Upload {
 		$own   = DFV_Files::dir( DFV_Files::OWN );
 		$free  = function_exists( 'disk_free_space' ) ? @disk_free_space( $own ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- false is handled.
 		$count = 0;
-		foreach ( array_merge( self::waiting(), (array) glob( $own . '/fv-*' ) ) as $path ) {
+		foreach ( array_merge( self::waiting(), DFV_Files::own_paths() ) as $path ) {
 			if ( filemtime( $path ) > time() - DAY_IN_SECONDS ) { // The time of the upload, also after the file has moved.
 				++$count;
 				$bytes += filesize( $path );
@@ -360,7 +361,7 @@ class DFV_Upload {
 		if ( false === $open ) {
 			self::folder();
 			$code = (int) wp_remote_retrieve_response_code( wp_remote_head( wp_upload_dir( null, false )['baseurl'] . '/' . DFV_Files::OWN . '/check.pdf', array( 'timeout' => 4 ) ) );
-			$open = 200 === $code ? 'yes' : ( in_array( $code, array( 403, 404 ), true ) ? 'no' : 'unknown' );
+			$open = 200 === $code ? 'yes' : ( 403 === $code ? 'no' : 'unknown' ); // 404 can also mean that the address is the one of another server.
 			set_transient( 'dfv_upload_open', $open, 'unknown' === $open ? HOUR_IN_SECONDS : DAY_IN_SECONDS );
 		}
 		return $open;
@@ -586,21 +587,35 @@ class DFV_Upload {
 	/**
 	 * The files for the enquiry of a form that Divi has accepted.
 	 *
-	 * @param mixed $form Number of the form.
+	 * @param mixed $form Number of the form. Null when Divi does not say it: then the files that went into an email.
 	 * @return string[] Name of the file on the server => name that is in the field.
 	 */
 	public static function files( $form ) {
-		$form = is_scalar( $form ) ? (string) $form : '';
-		self::claim( $form ); // Nothing to do, except when another plugin stopped the email.
-		return array_diff_key( array_column( self::of_form( $form ), 'name', 'final' ), array( '' => 1 ) );
+		$files = self::$files;
+		if ( is_scalar( $form ) ) {
+			self::claim( (string) $form ); // Nothing to do, except when another plugin stopped the email.
+			$files = self::of_form( (string) $form );
+		}
+		$out = array();
+		foreach ( $files as $file ) {
+			if ( '' !== $file['final'] && ! $file['saved'] ) {
+				$out[ $file['final'] ] = $file['name'];
+			}
+		}
+		return $out;
 	}
 
 	/**
-	 * The enquiry is saved with these files.
+	 * The enquiry is saved. Which files has it really? A website can change an enquiry before it is saved.
 	 *
+	 * @param int      $id    Its id.
 	 * @param string[] $files From files().
 	 */
-	public static function saved( array $files ) {
+	public static function saved( $id, array $files ) {
+		$row = $files ? DFV_Store::get( (int) $id ) : null;
+		if ( $row ) { // When the database does not answer now, they belong to it.
+			$files = array_intersect_key( $files, array_flip( DFV_Files::of( $row ) ) );
+		}
 		foreach ( self::$files as $name => $file ) {
 			self::$files[ $name ]['saved'] = $file['saved'] || isset( $files[ $file['final'] ] );
 		}

@@ -79,7 +79,7 @@ class DFV_Source_Divi implements DFV_Source_Interface {
 		// request URL is the page the form lives on.
 		$page_url = home_url( isset( $_SERVER['REQUEST_URI'] ) ? wp_unslash( $_SERVER['REQUEST_URI'] ) : '/' ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- esc_url_raw applied in the core.
 
-		$files = DFV_Upload::files( isset( $info['contact_form_number'] ) ? $info['contact_form_number'] : '' );
+		$files = DFV_Upload::files( isset( $info['contact_form_number'] ) ? $info['contact_form_number'] : null );
 		$saved = DFV_Capture::capture(
 			array(
 				'source'     => $this->key(),
@@ -93,7 +93,7 @@ class DFV_Source_Divi implements DFV_Source_Interface {
 			)
 		);
 		if ( false !== $saved ) {
-			DFV_Upload::saved( $files );
+			DFV_Upload::saved( $saved, $files );
 		}
 	}
 
