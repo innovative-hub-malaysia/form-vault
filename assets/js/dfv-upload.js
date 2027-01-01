@@ -9,10 +9,8 @@
 ( function () {
 	'use strict';
 
-	var cfg = window.dfvUpload;
-	if ( ! cfg ) {
-		return;
-	}
+	/** Seconds without any progress: then the upload counts as failed, and the form can go without the file. */
+	var PATIENCE = 45;
 
 	/** The parts of the field around an element. */
 	function parts( el ) {
@@ -20,6 +18,7 @@
 		return p && p.querySelector( '.fv-file-pick' ) ? {
 			p: p,
 			pick: p.querySelector( '.fv-file-pick' ),
+			cfg: JSON.parse( p.querySelector( '.fv-file-pick' ).getAttribute( 'data-fv' ) ),
 			text: p.querySelector( '.fv-file-text' ),
 			token: p.querySelector( '.fv-file-token' ),
 			say: p.querySelector( '.fv-file-say' ),
@@ -52,27 +51,36 @@
 		}
 		stop( f );
 		f.pick.value = ''; // So the same file can be chosen again.
-		if ( file.type && cfg.kinds.indexOf( file.type ) < 0 ) {
-			set( f, cfg.say.kind, '', '', true );
+		if ( file.type && f.cfg.kinds.indexOf( file.type ) < 0 ) {
+			set( f, f.cfg.kind, '', '', true );
 			return;
 		}
-		if ( file.size > cfg.max ) {
-			set( f, cfg.say.size, '', '', true );
+		if ( file.size > f.cfg.max ) {
+			set( f, f.cfg.size, '', '', true );
 			return;
 		}
 		var send = new XMLHttpRequest();
 		var data = new FormData();
+		var clock;
+		function alive() {
+			clearTimeout( clock );
+			clock = setTimeout( function () {
+				send.abort(); // onloadend says that it failed.
+			}, PATIENCE * 1000 );
+		}
 		data.append( 'file', file );
 		f.p.fvSend = send;
 		f.p.fvAsked = false;
-		set( f, cfg.say.busy + ' ' + file.name, '', '' );
+		set( f, f.cfg.busy + ' ' + file.name, '', '' );
 		send.upload.onprogress = function ( e ) {
+			alive();
 			if ( e.lengthComputable && f.p.fvSend === send ) {
-				f.say.textContent = ( f.p.fvAsked ? cfg.say.wait : cfg.say.busy ) + ' ' + Math.round( 100 * e.loaded / e.total ) + '% ' + file.name;
+				f.say.textContent = ( f.p.fvAsked ? f.cfg.wait : f.cfg.busy ) + ' ' + Math.round( 100 * e.loaded / e.total ) + '% ' + file.name;
 			}
 		};
 		send.onloadend = function () {
 			var answer = {};
+			clearTimeout( clock );
 			if ( f.p.fvSend !== send ) {
 				return; // Removed, or another file was chosen.
 			}
@@ -86,11 +94,12 @@
 			} else if ( 'kind' === more.why || 'size' === more.why ) {
 				set( f, more.text, '', '', true );
 			} else {
-				set( f, cfg.say.lost + ' (' + file.name + ')', file.name, cfg.failed, true ); // The form can go without it.
+				set( f, f.cfg.lost + ' (' + file.name + ')', file.name, f.cfg.failed, true ); // The form can go without it.
 			}
 		};
-		send.open( 'POST', cfg.url );
+		send.open( 'POST', f.cfg.url );
 		send.send( data );
+		alive();
 	}
 
 	document.addEventListener( 'change', function ( e ) {
@@ -118,7 +127,7 @@
 			e.preventDefault();
 			e.stopImmediatePropagation();
 			p.fvAsked = true;
-			p.querySelector( '.fv-file-say' ).textContent = cfg.say.wait;
+			p.querySelector( '.fv-file-say' ).textContent = parts( p.querySelector( '.fv-file-pick' ) ).cfg.wait;
 			return true;
 		} );
 	}, true );

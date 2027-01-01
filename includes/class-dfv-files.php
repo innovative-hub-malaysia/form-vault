@@ -172,12 +172,11 @@ class DFV_Files {
 	 * The files of visitors that are in the folder. Every other question about a file on the server starts here, never with
 	 * a name from an enquiry: on some servers "PHOTO.JPG" opens photo.jpg, and that is the file of another person.
 	 *
+	 * @param string $name Name of a file. It says which folder.
 	 * @return string[]|null Name => path. Null when the folder cannot be read.
 	 */
-	protected static function on_disk() {
-		$old = self::in_folder( self::FOLDER );
-		$own = self::in_folder( self::OWN );
-		return null === $old || null === $own ? null : $old + $own;
+	protected static function on_disk( $name ) {
+		return self::in_folder( self::is_own( $name ) ? self::OWN : self::FOLDER );
 	}
 
 	/**
@@ -212,7 +211,7 @@ class DFV_Files {
 	 * @return string Empty when it is not there, or when it is not a file in that folder itself.
 	 */
 	public static function path( $name ) {
-		$disk = self::on_disk();
+		$disk = self::on_disk( $name );
 		return isset( $disk[ $name ] ) ? $disk[ $name ] : '';
 	}
 
@@ -274,19 +273,27 @@ class DFV_Files {
 	public static function clean() {
 		$left = self::left();
 		$used = $left ? DFV_Store::files() : null;
-		$disk = $left ? self::on_disk() : null;
-		if ( null === $used || null === $disk ) {
+		if ( null === $used ) {
 			return; // Nothing to do, or the database did not answer. Then nobody knows if a file is still needed.
 		}
 		$stay = array();
 		$log  = self::log();
+		$disk = array(
+			0 => self::in_folder( self::FOLDER ),
+			1 => self::in_folder( self::OWN ),
+		);
 		foreach ( $left as $name => $id ) {
-			if ( isset( $used[ $name ] ) || ! isset( $disk[ $name ] ) ) {
+			$all = $disk[ (int) self::is_own( $name ) ];
+			if ( null === $all ) {
+				$stay[ $name ] = $id; // Nobody knows if it is there.
 				continue;
 			}
-			wp_delete_file( $disk[ $name ] );
+			if ( isset( $used[ $name ] ) || ! isset( $all[ $name ] ) ) {
+				continue;
+			}
+			wp_delete_file( $all[ $name ] );
 			clearstatcache();
-			if ( file_exists( $disk[ $name ] ) ) {
+			if ( file_exists( $all[ $name ] ) ) {
 				$stay[ $name ] = $id;
 			} else {
 				$log[] = array(

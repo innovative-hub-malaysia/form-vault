@@ -272,17 +272,19 @@ one: `fv-file-2`, `fv-file-photo`). A field inside a Divi form has no CSS class 
 
 - JPG, PNG or PDF, up to 10 MB, or less when the server allows less (`upload_max_filesize`, `post_max_size`).
 - The browser sends the file at once to `admin-ajax.php?action=dfv_upload`. That address is open to everybody, but it
-  takes a file only with the proof that is in a page with such a field. Limits: 30 files an hour from one IP address
-  (filter `dfv_uploads_per_hour`), and 300 files or 500 MB that wait for their form.
+  takes a file only with the proof that is in a page with such a field. Limits: 20 files an hour and 50 a day from one IP
+  address (filter `dfv_uploads_per_ip`), 1,000 files or 1 GB a day for the website, and 200 MB of the disk stay free.
+  Somebody with many addresses can still fill 1 GB a day, and he leaves an enquiry for every file that stays.
 - Behind a proxy or Cloudflare all visitors can have the same IP address for PHP. Then use the filter `dfv_client_ip`.
 - Files wait in `uploads/form-vault-files/new/`, one day. When Divi accepts the form, they move to
   `uploads/form-vault-files/fv-<32 letters and digits>.<jpg|png|pdf>`, and the lead gets the note `_files`.
 - The folder is closed by `.htaccess`. On a server that does not read it (nginx), close it in the configuration of the
-  server. The settings warn when the folder is open.
+  server. Settings > Data & Privacy warns when the folder is open, and says so when it could not find out.
 - The email has the files when they are not over 5 MB together. Otherwise it has the address of the enquiries.
 - When the upload does not work, the visitor can send the form without the file, and the field says so.
 - "Delete all data on uninstall" deletes this folder too. A file without a lead (an older database was put back) stays,
   and the settings count it.
+- WordPress before 6.2 cannot give a file in an email another name. There the email has `fv-<32 letters and digits>.pdf`.
 - Divi 5: not supported, the field stays a normal text field.
 - GuardNgin needs version 1.5.17 to test such a form.
 

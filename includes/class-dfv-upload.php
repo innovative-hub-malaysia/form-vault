@@ -11,7 +11,8 @@
  *      secret. Only this browser gets the secret.
  *   3. The form comes with the secret. claim() gives the file its last name when Divi accepts the form, just before the
  *      email. The secret is worth nothing after that.
- *   4. The enquiry gets the note DFV_Files::NOTE. From then on the file belongs to it, see DFV_Files.
+ *   4. The enquiry gets the note DFV_Files::NOTE. From then on the file belongs to it, see DFV_Files. A file without a note
+ *      goes back to the folder "new" at the end of the request, see settle().
  *
  * Anybody can send a file here, so: only from a page with such a field, only pictures and PDF, never the name or the
  * ending of the visitor, in a closed folder, and a file without an enquiry goes after a day.
@@ -42,25 +43,29 @@ class DFV_Upload {
 	const MAX_BYTES  = 10485760;
 	const MAIL_BYTES = 5242880; // All files of one email together.
 
-	/** Files without an enquiry: how many, and how much together, at one time. */
-	const MAX_WAITING       = 300;
-	const MAX_WAITING_BYTES = 524288000;
+	/** All files that came in the last 24 hours, with and without an enquiry. So a robot cannot fill the disk in one night. */
+	const MAX_PER_DAY       = 1000;
+	const MAX_BYTES_PER_DAY = 1073741824;
 
-	/** Files from one IP address in one hour. */
-	const MAX_PER_HOUR = 30;
+	/** Files from one IP address, in an hour and in a day. */
+	const PER_IP = array(
+		'YmdH' => 20,
+		'Ymd'  => 50,
+	);
 
 	/** What the browser sends when the upload did not work and the visitor sends the form without the file. */
 	const FAILED = 'failed';
 
 	/**
-	 * The files of this request: name of the field in the form => id of the field, name, kind (ending), token, path.
+	 * The files of this request: name of the field in the form => name, kind (ending), token, path, final (last name on the
+	 * server, empty before Divi accepts the form), saved (the enquiry has it).
 	 *
 	 * @var array[]
 	 */
 	protected static $files = array();
 
-	/** Is the next email the one of Divi's form? @var bool */
-	protected static $mail = false;
+	/** Number of the form whose email comes next, null = none. @var string|null */
+	protected static $mail = null;
 
 	/**
 	 * Hook registration. Only with Divi.
@@ -84,12 +89,12 @@ class DFV_Upload {
 	 * @return mixed
 	 */
 	public static function field( $html ) {
-		if ( ! is_string( $html ) || ! preg_match( '~<input type="text"[^>]* name="(et_pb_contact_(fv-file(?:-[a-z0-9_-]+)?)_\d+)"[^>]*>~', $html, $m ) ) {
+		if ( ! is_string( $html ) || ! preg_match( '~<input type="text"[^>]* name="(et_pb_contact_fv-file(?:-[a-z0-9_-]+)?_\d+)"[^>]*>~', $html, $m ) ) {
 			return $html;
 		}
 		$input = $m[0];
 		$name  = $m[1];
-		$file  = self::read( $name, $m[2], false !== strpos( $input, ' data-required_mark="required"' ) );
+		$file  = self::read( $name, false !== strpos( $input, ' data-required_mark="required"' ) );
 		$title = preg_match( '~ placeholder="([^"]*)"~', $input, $p ) ? html_entity_decode( $p[1], ENT_QUOTES, 'UTF-8' ) : '';
 		/* translators: %s: size, for example 10 MB. */
 		$hint = sprintf( __( 'Choose a file: JPG, PNG or PDF, up to %s', 'form-vault' ), size_format( self::limit() ) );
@@ -99,7 +104,7 @@ class DFV_Upload {
 		$text = preg_replace( '~ (value|pattern|title|minlength|maxlength)="[^"]*"~', '', $input );
 		$text = str_replace( array( 'class="input"', '<input ' ), array( 'class="input fv-file-text"', '<input tabindex="-1" aria-hidden="true" autocomplete="off" value="' . esc_attr( $file ? $file['name'] : '' ) . '" ' ), $text );
 		$box  = $text
-			. '<input type="file" class="fv-file-pick" id="' . esc_attr( $pick ) . '" accept="' . esc_attr( implode( ',', array_keys( self::KINDS ) ) ) . '">'
+			. '<input type="file" class="fv-file-pick" id="' . esc_attr( $pick ) . '" data-fv="' . esc_attr( wp_json_encode( self::config() ) ) . '" accept="' . esc_attr( implode( ',', array_keys( self::KINDS ) ) ) . '">'
 			. '<input type="hidden" class="fv-file-token" name="dfv_file[' . esc_attr( $name ) . ']" value="' . esc_attr( $file ? $file['token'] : '' ) . '">'
 			. '<label class="input fv-file-box" for="' . esc_attr( $pick ) . '"><span class="fv-file-title">' . esc_html( $title ) . '</span>'
 			. '<span class="fv-file-say" role="status" data-hint="' . esc_attr( $hint ) . '">' . esc_html( $file ? $file['name'] : $hint ) . '</span></label>'
@@ -112,33 +117,32 @@ class DFV_Upload {
 	 * The script and the styles, only on a page with such a field.
 	 */
 	protected static function script() {
-		if ( wp_script_is( 'dfv-upload', 'enqueued' ) ) {
-			return;
-		}
 		wp_enqueue_style( 'dfv-upload', DFV_PLUGIN_URL . 'assets/css/dfv-upload.css', array(), DFV_VERSION );
 		wp_enqueue_script( 'dfv-upload', DFV_PLUGIN_URL . 'assets/js/dfv-upload.js', array(), DFV_VERSION, true );
-		wp_localize_script(
-			'dfv-upload',
-			'dfvUpload',
-			array(
-				'url'    => add_query_arg(
-					array(
-						'action' => 'dfv_upload',
-						'proof'  => self::proof(),
-					),
-					admin_url( 'admin-ajax.php' )
+	}
+
+	/**
+	 * What the script has to know. It stands in the field itself: a cache plugin can change the order of scripts.
+	 *
+	 * @return array
+	 */
+	protected static function config() {
+		return array(
+			'url'    => add_query_arg(
+				array(
+					'action' => 'dfv_upload',
+					'proof'  => self::proof(),
 				),
-				'max'    => self::limit(),
-				'kinds'  => array_keys( self::KINDS ),
-				'failed' => self::FAILED,
-				'say'    => array(
-					'busy' => __( 'Uploading', 'form-vault' ),
-					'wait' => __( 'Your file is still uploading. Please wait a moment, then send the form.', 'form-vault' ),
-					'kind' => self::words( 'kind' ),
-					'size' => self::words( 'size' ),
-					'lost' => self::words( 'lost' ),
-				),
-			)
+				admin_url( 'admin-ajax.php' )
+			),
+			'max'    => self::limit(),
+			'kinds'  => array_keys( self::KINDS ),
+			'failed' => self::FAILED,
+			'busy'   => __( 'Uploading', 'form-vault' ),
+			'wait'   => __( 'Your file is still uploading. Please wait a moment, then send the form.', 'form-vault' ),
+			'kind'   => self::words( 'kind' ),
+			'size'   => self::words( 'size' ),
+			'lost'   => self::words( 'lost' ),
 		);
 	}
 
@@ -268,8 +272,9 @@ class DFV_Upload {
 	 * @return string Ending, empty when it is something else.
 	 */
 	public static function kind( $path ) {
+		// Two locks are stronger: the ending is ours, and the folder is closed. This one is for a server that is set up badly.
 		$data = (string) file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- a file on this server, not over the limit.
-		if ( false !== stripos( $data, '<?php' ) ) {
+		if ( preg_match( '/<\?(?:php|[=\s][\x20-\x7e\s]{6})/i', $data ) ) { // A picture can have "<?=" by chance, but no text behind it.
 			return '';
 		}
 		if ( 0 === strpos( $data, '%PDF-' ) ) {
@@ -285,24 +290,34 @@ class DFV_Upload {
 	 * @return bool
 	 */
 	protected static function may_send() {
-		$key  = 'dfv_up_' . substr( wp_hash( 'dfv_upload|' . DFV_Capture::client_ip() . '|' . gmdate( 'YmdH' ) ), 0, 20 );
-		$sent = (int) get_transient( $key );
-		if ( $sent >= (int) apply_filters( 'dfv_uploads_per_hour', self::MAX_PER_HOUR ) ) {
-			return false;
+		foreach ( apply_filters( 'dfv_uploads_per_ip', self::PER_IP ) as $time => $max ) {
+			$key  = 'dfv_up_' . substr( wp_hash( 'dfv_upload|' . DFV_Capture::client_ip() . '|' . $time . gmdate( $time ) ), 0, 20 );
+			$sent = (int) get_transient( $key );
+			if ( $sent >= (int) $max ) {
+				return false;
+			}
+			set_transient( $key, $sent + 1, DAY_IN_SECONDS );
 		}
-		set_transient( $key, $sent + 1, HOUR_IN_SECONDS );
 		return true;
 	}
 
 	/**
-	 * Is there room for one more file without an enquiry?
+	 * Is there room for one more file today? Enquiries are more important than files, so some of the disk stays free.
 	 *
 	 * @param int $bytes Its size.
 	 * @return bool
 	 */
 	protected static function has_room( $bytes ) {
-		$all = self::waiting();
-		return count( $all ) < self::MAX_WAITING && array_sum( array_map( 'filesize', $all ) ) + $bytes <= self::MAX_WAITING_BYTES;
+		$own   = DFV_Files::dir( DFV_Files::OWN );
+		$free  = function_exists( 'disk_free_space' ) ? @disk_free_space( $own ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- false is handled.
+		$count = 0;
+		foreach ( array_merge( self::waiting(), (array) glob( $own . '/fv-*' ) ) as $path ) {
+			if ( filemtime( $path ) > time() - DAY_IN_SECONDS ) { // The time of the upload, also after the file has moved.
+				++$count;
+				$bytes += filesize( $path );
+			}
+		}
+		return $count < self::MAX_PER_DAY && $bytes <= self::MAX_BYTES_PER_DAY && ( false === $free || $free > 200000000 );
 	}
 
 	/* ---------------------------------------------------------------- *
@@ -324,6 +339,7 @@ class DFV_Upload {
 			$own . '/.htaccess' => "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nOrder deny,allow\nDeny from all\n</IfModule>\n",
 			$own . '/index.php' => "<?php\n// Files of visitors. Closed.\n",
 			$new . '/index.php' => "<?php\n// Files of visitors. Closed.\n",
+			$own . '/check.pdf' => "No file of a visitor. Form Vault looks if this folder is closed for the public.\n",
 		);
 		foreach ( $close as $path => $text ) {
 			if ( ! is_file( $path ) && false === @file_put_contents( $path, $text ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- false is handled.
@@ -334,29 +350,32 @@ class DFV_Upload {
 	}
 
 	/**
-	 * Can everybody open our folder? Some servers do not read .htaccess. Asked once a day, when somebody looks at the settings.
+	 * Can everybody open our folder? Some servers do not read .htaccess. Asked once a day, when somebody looks at the
+	 * settings, with a file that has an ending like the others: some servers refuse only PHP files.
 	 *
-	 * @return bool
+	 * @return string yes, no, unknown.
 	 */
 	public static function is_open() {
 		$open = get_transient( 'dfv_upload_open' );
 		if ( false === $open ) {
-			$answer = wp_remote_head( wp_upload_dir( null, false )['baseurl'] . '/' . DFV_Files::OWN . '/index.php', array( 'timeout' => 4 ) );
-			$open   = 200 === (int) wp_remote_retrieve_response_code( $answer ) ? 'yes' : 'no';
-			set_transient( 'dfv_upload_open', $open, DAY_IN_SECONDS );
+			self::folder();
+			$code = (int) wp_remote_retrieve_response_code( wp_remote_head( wp_upload_dir( null, false )['baseurl'] . '/' . DFV_Files::OWN . '/check.pdf', array( 'timeout' => 4 ) ) );
+			$open = 200 === $code ? 'yes' : ( in_array( $code, array( 403, 404 ), true ) ? 'no' : 'unknown' );
+			set_transient( 'dfv_upload_open', $open, 'unknown' === $open ? HOUR_IN_SECONDS : DAY_IN_SECONDS );
 		}
-		return 'yes' === $open;
+		return $open;
 	}
 
 	/**
-	 * Name of a file in this folder. Who reads the folder does not get the secret.
+	 * Name of a file in this folder. Who reads the folder does not get the secret, and who has the secret does not get the
+	 * name: nobody can show his own file to others with an address of this website.
 	 *
 	 * @param string $token  Secret.
 	 * @param string $ending Ending.
 	 * @return string
 	 */
 	protected static function waiting_name( $token, $ending ) {
-		return hash( 'sha256', 'dfv' . $token ) . '.' . $ending;
+		return hash_hmac( 'sha256', $token, wp_salt() ) . '.' . $ending;
 	}
 
 	/**
@@ -397,11 +416,10 @@ class DFV_Upload {
 	 * Read one field of the form that was sent, and give Divi the text for its email.
 	 *
 	 * @param string $name     Name of the field in the form.
-	 * @param string $id       Its id in Divi.
 	 * @param bool   $required Must it have something?
 	 * @return array|null The file, null without one.
 	 */
-	protected static function read( $name, $id, $required ) {
+	protected static function read( $name, $required ) {
 		// phpcs:disable WordPress.Security.NonceVerification.Missing -- Divi checks its own nonce before it uses the field.
 		if ( isset( self::$files[ $name ] ) ) {
 			return self::$files[ $name ]; // The page draws the same form twice.
@@ -418,12 +436,12 @@ class DFV_Upload {
 			$base   = preg_replace( '/\.(jpe?g|png|pdf)$/i', '', $text );
 
 			self::$files[ $name ] = array(
-				'id'    => $id,
 				'name'  => ( '' === $base ? 'file' : $base ) . '.' . $ending,
 				'kind'  => $ending,
 				'token' => $token,
 				'path'  => $path,
 				'final' => '',
+				'saved' => false,
 			);
 
 			$_POST[ $name ] = wp_slash( self::$files[ $name ]['name'] );
@@ -471,20 +489,33 @@ class DFV_Upload {
 	}
 
 	/**
-	 * Divi has accepted the form: the files get their last names, in the folder of DFV_Files. Two requests with the same
-	 * secret: only one gets the file.
+	 * The files of one form. Two forms on a page have two numbers, and their fields can have the same id.
+	 *
+	 * @param string $form Number of the form.
+	 * @return array[]
 	 */
-	protected static function claim() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- only compared. Divi has checked its nonce.
-		$post = $_POST;
-		foreach ( self::$files as $name => $file ) {
-			if ( '' !== $file['final'] ) {
-				continue;
-			}
+	protected static function of_form( $form ) {
+		return array_filter(
+			self::$files,
+			static function ( $name ) use ( $form ) {
+				return '_' . $form === strrchr( $name, '_' );
+			},
+			ARRAY_FILTER_USE_KEY
+		);
+	}
+
+	/**
+	 * Divi has accepted the form: its files get their last names, in the folder of DFV_Files. Two requests with the same
+	 * secret: only one gets the file.
+	 *
+	 * @param string $form Number of the form.
+	 */
+	protected static function claim( $form ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- only compared. Divi has checked its nonce.
+		$list = isset( $_POST[ 'et_pb_contact_email_fields_' . $form ] ) && is_string( $_POST[ 'et_pb_contact_email_fields_' . $form ] ) ? json_decode( str_replace( '\\', '', $_POST[ 'et_pb_contact_email_fields_' . $form ] ), true ) : null;
+		foreach ( self::of_form( $form ) as $name => $file ) {
 			// A field that the visitor did not see, because of the rules of the form, is not in this list of Divi.
-			$form = 'et_pb_contact_email_fields_' . substr( (string) strrchr( $name, '_' ), 1 );
-			$list = isset( $post[ $form ] ) && is_string( $post[ $form ] ) ? json_decode( str_replace( '\\', '', $post[ $form ] ), true ) : null;
-			if ( is_array( $list ) && ! in_array( $name, array_column( $list, 'field_id' ), true ) ) {
+			if ( '' !== $file['final'] || ( is_array( $list ) && ! in_array( $name, array_column( $list, 'field_id' ), true ) ) ) {
 				continue;
 			}
 			$final = 'fv-' . bin2hex( random_bytes( 16 ) ) . '.' . $file['kind'];
@@ -492,6 +523,7 @@ class DFV_Upload {
 			if ( @rename( $file['path'], $to ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- false is handled.
 				self::$files[ $name ]['final'] = $final;
 				self::$files[ $name ]['path']  = $to;
+				add_action( 'shutdown', array( __CLASS__, 'settle' ) );
 			}
 		}
 	}
@@ -503,9 +535,9 @@ class DFV_Upload {
 	 * @return mixed
 	 */
 	public static function before_mail( $headers ) {
-		if ( self::$files ) {
-			self::claim();
-			self::$mail = true;
+		if ( self::$files && isset( $GLOBALS['et_pb_contact_form_num'] ) && is_scalar( $GLOBALS['et_pb_contact_form_num'] ) ) {
+			self::$mail = (string) $GLOBALS['et_pb_contact_form_num']; // Divi sets it at the start of each form.
+			self::claim( self::$mail );
 		}
 		return $headers;
 	}
@@ -517,14 +549,15 @@ class DFV_Upload {
 	 * @return mixed
 	 */
 	public static function attach( $mail ) {
-		if ( ! self::$mail || ! is_array( $mail ) ) {
+		if ( null === self::$mail || ! is_array( $mail ) ) {
 			return $mail;
 		}
-		self::$mail = false;
+		$files      = self::of_form( self::$mail );
+		self::$mail = null;
 		$with       = isset( $mail['attachments'] ) ? $mail['attachments'] : array();
 		$with       = is_array( $with ) ? $with : array_filter( explode( "\n", str_replace( "\r\n", "\n", (string) $with ) ) );
 		$sum        = 0;
-		foreach ( self::$files as $file ) {
+		foreach ( $files as $file ) {
 			if ( '' === $file['final'] ) {
 				continue;
 			}
@@ -551,38 +584,37 @@ class DFV_Upload {
 	}
 
 	/**
-	 * The files of the fields that Divi gives us.
+	 * The files for the enquiry of a form that Divi has accepted.
 	 *
-	 * @param mixed $fields What the hook of Divi gives: id of the field => value and label.
-	 * @return string[] Place of the field, 0 = the first => name of the file, see DFV_Files::of().
+	 * @param mixed $form Number of the form.
+	 * @return string[] Name of the file on the server => name that is in the field.
 	 */
-	public static function places( $fields ) {
-		self::claim(); // When the email was stopped by another plugin.
-		$ids   = array_column( self::$files, 'final', 'id' );
-		$out   = array();
-		$place = 0;
-		foreach ( is_array( $fields ) ? $fields : array() as $id => $one ) {
-			if ( ! isset( $one['value'] ) ) {
-				continue; // DFV_Capture::labelled() leaves it out too.
-			}
-			if ( ! empty( $ids[ $id ] ) ) {
-				$out[ $place ] = $ids[ $id ];
-			}
-			++$place;
-		}
-		return $out;
+	public static function files( $form ) {
+		$form = is_scalar( $form ) ? (string) $form : '';
+		self::claim( $form ); // Nothing to do, except when another plugin stopped the email.
+		return array_diff_key( array_column( self::of_form( $form ), 'name', 'final' ), array( '' => 1 ) );
 	}
 
 	/**
-	 * The enquiry was not saved, so nothing would ever delete its files: back to the folder "new", for a day.
+	 * The enquiry is saved with these files.
+	 *
+	 * @param string[] $files From files().
 	 */
-	public static function give_back() {
+	public static function saved( array $files ) {
 		foreach ( self::$files as $name => $file ) {
-			if ( '' !== $file['final'] ) {
-				$to = DFV_Files::dir( DFV_Files::OWN ) . '/' . self::WAITING . '/' . self::waiting_name( bin2hex( random_bytes( 16 ) ), $file['kind'] );
-				if ( @rename( $file['path'], $to ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- then it stays, and the settings count it.
-					unset( self::$files[ $name ] );
-				}
+			self::$files[ $name ]['saved'] = $file['saved'] || isset( $files[ $file['final'] ] );
+		}
+	}
+
+	/**
+	 * At the end of the request: a file with its last name that no enquiry has would stay for ever. So it goes back to the
+	 * folder "new", for a day. That happens when the database does not save the enquiry, or another plugin stops the page.
+	 */
+	public static function settle() {
+		foreach ( self::$files as $name => $file ) {
+			if ( '' !== $file['final'] && ! $file['saved'] ) {
+				@rename( $file['path'], DFV_Files::dir( DFV_Files::OWN ) . '/' . self::WAITING . '/' . self::waiting_name( bin2hex( random_bytes( 16 ) ), $file['kind'] ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.rename_rename -- then it stays, and the settings count it.
+				unset( self::$files[ $name ] );
 			}
 		}
 	}

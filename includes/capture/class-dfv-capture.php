@@ -74,12 +74,16 @@ class DFV_Capture {
 			$row['fields'] = array_merge( $row['fields'], self::sanitize_fields( $attribution['_extra_fields'], true ) );
 		}
 
-		// The files that came with it, see DFV_Files. The notes above stand behind the fields of the form.
-		$names = array_keys( $row['fields'] );
-		foreach ( isset( $submission['files'] ) && is_array( $submission['files'] ) ? $submission['files'] : array() as $place => $file ) {
-			if ( isset( $names[ $place ] ) ) {
-				$row['fields'][ DFV_Files::NOTE ][ $names[ $place ] ] = $file;
+		// The files that came with it, see DFV_Files. The field of a file has its name. A visitor can send names of fields that
+		// push one another away, or a filter can take a field out. The file is saved all the same, in a field of its own.
+		foreach ( isset( $submission['files'] ) && is_array( $submission['files'] ) ? $submission['files'] : array() as $file => $name ) {
+			$note = isset( $row['fields'][ DFV_Files::NOTE ] ) ? $row['fields'][ DFV_Files::NOTE ] : array();
+			$key  = array_search( $name, array_diff_key( $row['fields'], $note ), true );
+			if ( false === $key || '_' === substr( (string) $key, 0, 1 ) ) {
+				$key                   = self::field_key( 'file', $row['fields'] );
+				$row['fields'][ $key ] = $name;
 			}
+			$row['fields'][ DFV_Files::NOTE ] = $note + array( $key => $file );
 		}
 
 		// What happened to the email of the form, when the source knows it.

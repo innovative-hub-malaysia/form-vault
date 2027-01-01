@@ -397,9 +397,13 @@ class DFV_Settings_Page {
 				echo '<br>' . esc_html( sprintf( __( 'Files that belong to no enquiry in Form Vault: %s. They stay. Perhaps the database is from an older backup.', 'form-vault' ), number_format_i18n( $own['alone'] ) ) );
 			}
 			echo '</p>';
-			if ( DFV_Upload::is_open() ) {
+			$open = DFV_Upload::is_open();
+			if ( 'yes' === $open ) {
 				/* translators: %s: a folder. */
 				echo '<p><strong>' . esc_html( sprintf( __( 'This server does not close the folder %s for the public. The names of the files cannot be guessed, but please ask the person who runs the server to close it.', 'form-vault' ), 'uploads/' . DFV_Files::OWN ) ) . '</strong></p>';
+			} elseif ( 'unknown' === $open ) {
+				/* translators: %s: a folder. */
+				echo '<p>' . esc_html( sprintf( __( 'Form Vault could not find out if the folder %s is closed for the public.', 'form-vault' ), 'uploads/' . DFV_Files::OWN ) ) . '</p>';
 			}
 		}
 		echo '<p class="description">' . esc_html__( 'You can download a file on the page of its enquiry. A file is deleted together with its enquiry.', 'form-vault' ) . '</p>';

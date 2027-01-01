@@ -49,11 +49,17 @@ foreach ( array( $dfv_dir . '/new', $dfv_dir ) as $dfv_folder ) {
 		continue;
 	}
 	foreach ( (array) scandir( $dfv_folder ) as $dfv_file ) {
-		if ( preg_match( '/^(fv-[0-9a-f]{32}|[0-9a-f]{64})\.(jpg|png|pdf)$/D', (string) $dfv_file ) || in_array( $dfv_file, array( '.htaccess', 'index.php' ), true ) ) {
+		if ( preg_match( '/^(fv-[0-9a-f]{32}|[0-9a-f]{64})\.(jpg|png|pdf)$/D', (string) $dfv_file ) ) {
 			wp_delete_file( $dfv_folder . '/' . $dfv_file );
 		}
 	}
-	@rmdir( $dfv_folder ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- it stays when something else is in it.
+	if ( array_diff( (array) scandir( $dfv_folder ), array( '.', '..', '.htaccess', 'index.php', 'check.pdf', 'new' ) ) || is_dir( $dfv_folder . '/new' ) ) {
+		continue; // Something of somebody else is in it. Then it stays closed.
+	}
+	foreach ( array( '.htaccess', 'index.php', 'check.pdf' ) as $dfv_file ) {
+		wp_delete_file( $dfv_folder . '/' . $dfv_file );
+	}
+	@rmdir( $dfv_folder ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged, WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- false is no harm.
 }
 
 // Remove our options.
