@@ -623,3 +623,6 @@ class WPCF7_Submission {
 		return $this->files;
 	}
 }
+function wp_make_link_relative( $link ) {
+	return preg_replace( '|^(https?:)?//[^/]+(/?.*)|i', '$2', $link );
+}

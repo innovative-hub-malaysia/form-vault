@@ -255,3 +255,12 @@ group( 'Phone: the form comes', static function () {
 	same( 'not a text: left alone', array( 'x' ), $_POST[ $name ] );
 	Phone_For_Test::next_page();
 } );
+
+group( 'Phone: WP Rocket keeps the styles of the fields', static function () {
+	$list = DFV_Phone::keep_styles( array( '.theirs' ) );
+	same( 'what is there stays', '.theirs', $list[0] );
+	same( 'the files and the selectors', 3, count( $list ) );
+	same( 'the address fits our files', 1, preg_match( '~' . $list[1] . '~', DFV_PLUGIN_URL . 'assets/css/dfv-phone.css' ) );
+	same( 'a selector of the list of countries', 1, preg_match( '~^' . $list[2] . '$~', '.et_pb_contact p .fv-phone-pop' ) );
+	same( 'nothing there before', 2, count( DFV_Phone::keep_styles( null ) ) );
+} );

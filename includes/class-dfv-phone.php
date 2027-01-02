@@ -36,6 +36,18 @@ class DFV_Phone {
 	 */
 	public static function init() {
 		add_filter( 'et_pb_contact_field_shortcode_output', array( __CLASS__, 'field' ) );
+		add_filter( 'rocket_rucss_safelist', array( __CLASS__, 'keep_styles' ) );
+	}
+
+	/**
+	 * WP Rocket, "Remove Unused CSS": it drops what is not on the page when it loads, such as the list of countries or the name
+	 * of a chosen file. So the styles of the fields fv-phone and fv-file stay. Its list knows addresses of files and selectors.
+	 *
+	 * @param mixed $list What stays.
+	 * @return array
+	 */
+	public static function keep_styles( $list ) {
+		return array_merge( (array) $list, array( wp_make_link_relative( DFV_PLUGIN_URL ) . 'assets/css/(.*).css', '(.*).fv-(.*)' ) );
 	}
 
 	/**

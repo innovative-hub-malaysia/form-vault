@@ -58,10 +58,13 @@ is asked from another server.
 = 2.5.0 =
 * New: a field for a phone number with a country code in a Divi 4 contact form.
   Give a field of the type "Input Field" the Field ID fv-phone. The visitor chooses
-  his country from a list with flags, or searches for it. The email and the saved
+  the country from a list with flags, or searches for it. The email and the saved
   enquiry have the whole number, for example "+60 12 345 6789 (Malaysia)". The first
   country is the one of the website; fv-phone-sg starts with Singapore. No number is
   refused. A website without such a field loads nothing. Settings > Guide says more.
+* Better with WP Rocket: "Remove Unused CSS" keeps the styles of the fields for a file
+  and for a phone number.
+* Works on a server without the PHP extension mbstring.
 
 = 2.4.1 =
 * Fixed: the field for a file did not take the colours and the border that a Divi
