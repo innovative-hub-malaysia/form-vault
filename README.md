@@ -289,6 +289,25 @@ one: `fv-file-2`, `fv-file-photo`). A field inside a Divi form has no CSS class 
 - Divi 5: not supported, the field stays a normal text field.
 - GuardNgin needs version 1.5.17 to test such a form.
 
+## A phone number with a country code in a Divi form
+Since 2.5.0, with Divi 4. In the Divi Builder, give a field of the type "Input Field" the Field ID `fv-phone`.
+
+- The first country: from the Field ID, then from the time zone of the website, then from its language (not `en_US`, every
+  new WordPress has it), else Malaysia. Nobody looks up the IP address of a visitor.
+- In the Field ID, two letters after `fv-phone-` are a country (ISO 3166): `fv-phone-sg`. More than one puts these at the
+  top of the list: `fv-phone-my-sg-id`. The first part that is no country ends it: `fv-phone-sg-office`, `fv-phone-office`.
+  Careful with a name of two letters: `fv-phone-no` is Norway.
+- The browser sends the number as it was typed and the country beside it (`dfv_phone[...]`). `DFV_Phone::whole()` makes
+  one text of both before Divi reads the field, so the email, the check for a required field and the lead have it.
+- `+65...` and `0065...` win over the chosen country. A 0 at the start goes away only where the country drops it. When it
+  is not sure what the number means, it stays as it was written, with the country and its code beside it:
+  `6041234567 (Malaysia, +60)`. A code that several countries have gets no name, unless the visitor chose one of them.
+- No number is refused. "Allowed Symbols", "Minimum Length" and "Maximum Length" of the field do not count.
+- Without our script it is a normal field, and the number is sent as it was typed.
+- `includes/phone-countries.php` and `assets/img/dfv-flags.webp` have the same order. Change both together.
+- Divi 5: not supported, the field stays a normal text field.
+- A page with such a field loads about 42 KB more, 32 KB when the server compresses; a page without one loads nothing.
+
 ## Import from Advanced CF7 DB
 
 Its code from version 1.3.0 to 2.1.8 was read on 2026-12-31. The two tables are

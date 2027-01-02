@@ -4,7 +4,7 @@ Tags: contact form, leads, contact form 7, divi, ga4
 Requires at least: 5.8
 Tested up to: 6.6
 Requires PHP: 7.4
-Stable tag: 2.4.1
+Stable tag: 2.5.0
 License: GPL-2.0-or-later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -24,8 +24,9 @@ Ground rules:
 
 * Does not build or modify the form. Divi and Contact Form 7 keep owning
   rendering, validation, and the notification email. This plugin only records
-  what was submitted. One exception: a Divi field with the Field ID fv-file
-  becomes a button for a file.
+  what was submitted. Two exceptions: a Divi field with the Field ID fv-file
+  becomes a button for a file, and one with the Field ID fv-phone gets a country
+  code in front.
 * Contact Form 7: an enquiry is saved when the email was sent and also when it
   failed, and the lead says which. Files, captcha answers and spam are not saved.
 * The capture core is generic; each form source is a pluggable adapter, so
@@ -43,7 +44,24 @@ Form Vault with one button. Files that visitors sent through "Advanced CF7 DB" s
 in the folder of that plugin. Form Vault offers them on the page of the enquiry and
 deletes them with it.
 
+== Flags and country codes ==
+
+The pictures of the flags come from International Telephone Input 25.3.0 by Jack
+O'Connor (https://github.com/jackocnr/intl-tel-input), MIT licence, see
+assets/img/dfv-flags-licence.txt. They were put into one smaller picture. The
+country codes and the usual length of a number were read from the same package,
+which has them from libphonenumber by Google (Apache License 2.0). Nothing of it
+is asked from another server.
+
 == Changelog ==
+
+= 2.5.0 =
+* New: a field for a phone number with a country code in a Divi 4 contact form.
+  Give a field of the type "Input Field" the Field ID fv-phone. The visitor chooses
+  his country from a list with flags, or searches for it. The email and the saved
+  enquiry have the whole number, for example "+60 12 345 6789 (Malaysia)". The first
+  country is the one of the website; fv-phone-sg starts with Singapore. No number is
+  refused. A website without such a field loads nothing. Settings > Guide says more.
 
 = 2.4.1 =
 * Fixed: the field for a file did not take the colours and the border that a Divi

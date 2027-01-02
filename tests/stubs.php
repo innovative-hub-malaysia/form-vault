@@ -257,7 +257,7 @@ function checked( $a, $b, $echo = true ) {
 
 // Dates.
 function wp_timezone() {
-	return new DateTimeZone( 'Asia/Kuala_Lumpur' );
+	return new DateTimeZone( isset( $GLOBALS['zone'] ) ? $GLOBALS['zone'] : 'Asia/Kuala_Lumpur' );
 }
 function current_time( $type, $gmt = 0 ) {
 	return gmdate( 'Y-m-d H:i:s' );

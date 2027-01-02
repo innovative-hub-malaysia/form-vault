@@ -168,3 +168,14 @@ From "Advanced CF7 DB" (2.2.0):
 - [ ] The address of a file in `uploads/form-vault-files/` gives 403. Settings > Data & Privacy shows no warning.
 - [ ] The cache plugin: the page from the cache takes a file too.
 - [ ] The test enquiries deleted: their files are gone.
+
+## A phone number with a country code in a Divi form (since 2.5.0)
+- [ ] The field has the Field ID `fv-phone`. The page shows a flag and the country code of the website, on computer and phone.
+- [ ] On a real iPhone and a real Android phone: the list is inside the screen also with the keyboard open, and the page does
+      not get bigger.
+- [ ] Search for a country, choose it, send: the email and the enquiry have the whole number with the country.
+- [ ] `0` and `+` at the start: no double code in the email.
+- [ ] On Windows the flags are pictures, not letters.
+- [ ] With the keyboard only: Tab, Enter, type, arrow, Enter, Escape.
+- [ ] The required field left empty: Divi asks for it by its name.
+- [ ] With the cache plugin and its late scripts: the button appears at the first touch, and the form sends the country.
