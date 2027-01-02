@@ -25,6 +25,9 @@ class DFV_Phone {
 	/** When the website does not say its country. */
 	const COUNTRY = 'MY';
 
+	/** Wide signs from a Chinese or Japanese keyboard. A server can be without mbstring, which has a function for it. */
+	const WIDE = array( '０' => '0', '１' => '1', '２' => '2', '３' => '3', '４' => '4', '５' => '5', '６' => '6', '７' => '7', '８' => '8', '９' => '9', '＋' => '+', '－' => '-', '（' => '(', '）' => ')', '．' => '.', '／' => '/', '　' => ' ' );
+
 	/** Fields of this request that are done: the page can draw the same form twice. @var bool[] */
 	protected static $done = array();
 
@@ -156,13 +159,21 @@ class DFV_Phone {
 	public static function whole( $text, $country ) {
 		$all  = self::countries();
 		$c    = $all[ $country ];
-		$text = trim( mb_convert_kana( $text, 'as', 'UTF-8' ) ); // Wide digits from a Chinese or Japanese keyboard.
+		$text = trim( strtr( $text, self::WIDE ) );
 		if ( '' === $text ) {
 			return ''; // Divi asks for it when it must be there.
 		}
 
-		// With a country code: +65..., 0065... The chosen country does not count then.
-		if ( preg_match( '~^[\s(]*(\+|00)[\s().-]*([1-9].*)$~', $text, $m ) ) {
+		// Sent again, and the country is there already.
+		if ( preg_match( '~^(.+?)\s*\(([^()]+?)(, \+\d+)?\)$~', $text, $m ) && in_array( $m[2], array_column( $all, 'name' ), true ) ) {
+			if ( isset( $m[3] ) || '+' === $text[0] ) {
+				return $text;
+			}
+			$text = $m[2] === $c['name'] ? $m[1] : $text;
+		}
+
+		// With a country code: +65..., 0065..., from the USA and Canada 01165... The chosen country does not count then.
+		if ( preg_match( '~^[\s(]*(\+|00' . ( '1' === $c['dial'] ? '|011' : '' ) . ')[\s().-]*([1-9].*)$~', $text, $m ) ) {
 			$digits = preg_replace( '/\D/', '', $m[2] );
 			if ( '00' === $m[1] && '1' === $digits[0] && ! preg_match( '/^1[2-9]\d{9}$/', $digits ) ) {
 				return $text; // 001... and 0011... are also how some countries begin a call to another one.
@@ -192,7 +203,9 @@ class DFV_Phone {
 			}
 			$text = self::without( $text, strlen( $c['dial'] ) );
 		}
-		return "+{$c['dial']} " . self::no_zero( $text, $c ) . " ({$c['name']})";
+		$text  = self::no_zero( $text, $c );
+		$count = strlen( preg_replace( '/\D/', '', $text ) );
+		return $count < $c['min'] || $count > $c['max'] ? $not_sure : "+{$c['dial']} $text ({$c['name']})"; // Perhaps the number of another country.
 	}
 
 	/**

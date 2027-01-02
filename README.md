@@ -299,9 +299,9 @@ Since 2.5.0, with Divi 4. In the Divi Builder, give a field of the type "Input F
   Careful with a name of two letters: `fv-phone-no` is Norway.
 - The browser sends the number as it was typed and the country beside it (`dfv_phone[...]`). `DFV_Phone::whole()` makes
   one text of both before Divi reads the field, so the email, the check for a required field and the lead have it.
-- `+65...` and `0065...` win over the chosen country. A 0 at the start goes away only where the country drops it. When it
-  is not sure what the number means, it stays as it was written, with the country and its code beside it:
-  `6041234567 (Malaysia, +60)`. A code that several countries have gets no name, unless the visitor chose one of them.
+- `+65...` and `0065...` win over the chosen country, and `01165...` with a country that has the code 1. A 0 at the start goes
+  away only where the country drops it. When it is not sure what the number means, or it is too short or too long for the
+  country, it stays as it was written, with the country and its code beside it: `6041234567 (Malaysia, +60)`. A code that several countries have gets no name, unless the visitor chose one of them.
 - No number is refused. "Allowed Symbols", "Minimum Length" and "Maximum Length" of the field do not count.
 - Without our script it is a normal field, and the number is sent as it was typed.
 - `includes/phone-countries.php` and `assets/img/dfv-flags.webp` have the same order. Change both together.

@@ -35,15 +35,12 @@ group( 'Phone: the whole number', static function () {
 		array( 'MY', '(0)12 345 6789', '+60 12 345 6789 (Malaysia)' ),
 		array( 'MY', ' 0 12 345 6789 ', '+60 12 345 6789 (Malaysia)' ),
 		array( 'MY', '０１２３４５６７８９', '+60 123456789 (Malaysia)' ),
-		array( 'MY', '012-345 6789 / 013-222 3333', '+60 12-345 6789 / 013-222 3333 (Malaysia)' ),
-		array( 'MY', '012-345 6789 ext 12', '+60 12-345 6789 ext 12 (Malaysia)' ),
 		array( 'SG', '8123 4567', '+65 8123 4567 (Singapore)' ),
 		array( 'US', '(415) 555-0123', '+1 (415) 555-0123 (United States)' ),
 		array( 'BS', '242 359 1234', '+1 242 359 1234 (Bahamas)' ),
 		// Italy keeps its 0, and who does not know it gets the number as it was written.
 		array( 'IT', '06 1234 5678', '+39 06 1234 5678 (Italy)' ),
 		array( 'CI', '07 12 34 56 78', "+225 07 12 34 56 78 (Côte d'Ivoire)" ),
-		array( 'SG', '012-345 6789', '+65 012-345 6789 (Singapore)' ),
 		// Another first digit than 0.
 		array( 'RU', '8 (916) 123-45-67', '+7 (916) 123-45-67 (Russia)' ),
 		array( 'RU', '812 123 45 67', '+7 812 123 45 67 (Russia)' ),
@@ -87,9 +84,45 @@ group( 'Phone: the whole number', static function () {
 		array( 'MY', 'HP: 012-345 6789', 'HP: 012-345 6789 (Malaysia, +60)' ),
 		array( 'MY', 'IHTEST', 'IHTEST (Malaysia, +60)' ),
 		array( 'MY', '٠١٢٣', '٠١٢٣ (Malaysia, +60)' ),
+		// Too short or too long for the country.
+		array( 'MY', '0812-3456-7890', '0812-3456-7890 (Malaysia, +60)' ), // From Indonesia.
+		array( 'MY', '0 8123 4567 890', '0 8123 4567 890 (Malaysia, +60)' ),
+		array( 'MY', '345 6789', '345 6789 (Malaysia, +60)' ),
+		array( 'MY', '012-345 6789 / 013-222 3333', '012-345 6789 / 013-222 3333 (Malaysia, +60)' ),
+		array( 'MY', '012-345 6789 ext 12', '012-345 6789 ext 12 (Malaysia, +60)' ),
+		array( 'SG', '012-345 6789', '012-345 6789 (Singapore, +65)' ),
+		array( 'SG', '1800 123 4567', '1800 123 4567 (Singapore, +65)' ),
+		// The shortest and the longest real ones, mobile and landline.
+		array( 'MY', '011-1234 5678', '+60 11-1234 5678 (Malaysia)' ),
+		array( 'MY', '03-3123 4567', '+60 3-3123 4567 (Malaysia)' ),
+		array( 'MY', '088-123 456', '+60 88-123 456 (Malaysia)' ),
+		array( 'MY', '1300 88 1234', '+60 1300 88 1234 (Malaysia)' ),
+		array( 'SG', '6123 4567', '+65 6123 4567 (Singapore)' ),
+		array( 'ID', '0812-3456-7890', '+62 812-3456-7890 (Indonesia)' ),
+		array( 'ID', '0812-3456-78901', '+62 812-3456-78901 (Indonesia)' ),
+		array( 'ID', '0811 123 456', '+62 811 123 456 (Indonesia)' ),
+		array( 'ID', '021 1234 5678', '+62 21 1234 5678 (Indonesia)' ),
+		array( 'ID', '0622 12345', '+62 622 12345 (Indonesia)' ),
+		array( 'TH', '081 234 5678', '+66 81 234 5678 (Thailand)' ),
+		array( 'TH', '02 123 4567', '+66 2 123 4567 (Thailand)' ),
+		array( 'TH', '053 123 456', '+66 53 123 456 (Thailand)' ),
+		array( 'BN', '712 3456', '+673 712 3456 (Brunei)' ),
+		array( 'BN', '212 3456', '+673 212 3456 (Brunei)' ),
+		// 011 is how the USA and Canada begin a call to another country, and a mobile number in Malaysia.
+		array( 'US', '011 44 20 7946 0123', '+44 20 7946 0123' ),
+		array( 'CA', '011 60 12 345 6789', '+60 12 345 6789 (Malaysia)' ),
+		array( 'US', '011-65-8123-4567', '+65 8123-4567 (Singapore)' ),
+		array( 'US', '011 999 123', '011 999 123' ),
+		// Sent again with what we wrote.
+		array( 'MY', '+60 12 345 6789 (Malaysia)', '+60 12 345 6789 (Malaysia)' ),
+		array( 'SG', '+60 12 345 6789 (Malaysia)', '+60 12 345 6789 (Malaysia)' ),
+		array( 'MY', '6041234567 (Malaysia, +60)', '6041234567 (Malaysia, +60)' ),
+		array( 'MY', '012 345 6789 (Malaysia)', '+60 12 345 6789 (Malaysia)' ),
+		array( 'CI', "+225 07 12 34 56 78 (Côte d'Ivoire)", "+225 07 12 34 56 78 (Côte d'Ivoire)" ),
+		array( 'MY', '012 345 6789 (office)', '+60 12 345 6789 (office) (Malaysia)' ),
 		// Nothing is refused.
-		array( 'MY', '1', '+60 1 (Malaysia)' ),
-		array( 'MY', '0', '+60 0 (Malaysia)' ),
+		array( 'MY', '1', '1 (Malaysia, +60)' ),
+		array( 'MY', '0', '0 (Malaysia, +60)' ),
 		array( 'MY', '+', '+ (Malaysia, +60)' ),
 		array( 'MY', '+60', '+60' ),
 		array( 'MY', '', '' ),
@@ -97,7 +130,22 @@ group( 'Phone: the whole number', static function () {
 		same( "{$t[0]} {$t[1]}", $t[2], DFV_Phone::whole( $t[1], $t[0] ) );
 		++$n;
 	}
-	same( 'all of them', 58, $n );
+	same( 'all of them', 87, $n );
+} );
+
+group( 'Without the PHP extension mbstring: WordPress has only mb_substr and mb_strlen of its own', static function () {
+	$code = 'define( "ABSPATH", "/" ); function __( $t ) { return $t; } foreach ( array( "class-dfv-phone", "admin/class-dfv-fields" ) as $f ) { require ' . var_export( DFV_PLUGIN_DIR, true ) . ' . "includes/$f.php"; }'
+		. ' echo DFV_Phone::whole( "０１２-345 6789", "MY" ), "|", DFV_Fields::label( "your-name" );';
+	same( 'a phone number and the name of a field', '+60 12-345 6789 (Malaysia)|Name', shell_exec( escapeshellarg( PHP_BINARY ) . ' -d display_errors=1 -d disable_functions=mb_convert_kana,mb_strtoupper -r ' . escapeshellarg( $code ) . ' 2>/dev/null' ) );
+	$bad = array();
+	foreach ( new RecursiveIteratorIterator( new RecursiveDirectoryIterator( DFV_PLUGIN_DIR . 'includes', FilesystemIterator::SKIP_DOTS ) ) as $file ) {
+		foreach ( 'php' === $file->getExtension() ? file( $file->getPathname() ) : array() as $n => $line ) {
+			if ( preg_match( '~\bmb_(?!substr\b|strlen\b)\w+\s*\(~', $line ) && false === strpos( $line, 'function_exists' ) ) {
+				$bad[] = $file->getFilename() . ':' . ( $n + 1 );
+			}
+		}
+	}
+	same( 'nothing else that can be missing', array(), $bad );
 } );
 
 group( 'Phone: whatever a visitor writes, no digit is lost and no code is there twice', static function () {
@@ -185,12 +233,12 @@ group( 'Phone: which field', static function () {
 group( 'Phone: the form comes', static function () {
 	with_phone();
 	$name  = 'et_pb_contact_fv-phone_0';
-	$_POST = array( $name => '07 12 34 56', 'dfv_phone' => array( $name => 'CI' ) );
+	$_POST = array( $name => '07 12 34 56 78', 'dfv_phone' => array( $name => 'CI' ) );
 	$html  = divi_field( 'fv-phone' );
-	same( 'Divi reads the whole number', "+225 07 12 34 56 (Côte d\\'Ivoire)", $_POST[ $name ] );
-	same( 'the page shows what the visitor wrote, and his country', array( true, true ), array( false !== strpos( $html, ' value="07 12 34 56" ' ), false !== strpos( $html, 'value="CI"' ) ) );
+	same( 'Divi reads the whole number', "+225 07 12 34 56 78 (Côte d\\'Ivoire)", $_POST[ $name ] );
+	same( 'the page shows what the visitor wrote, and his country', array( true, true ), array( false !== strpos( $html, ' value="07 12 34 56 78" ' ), false !== strpos( $html, 'value="CI"' ) ) );
 	divi_field( 'fv-phone' );
-	same( 'the same form again on the page: not twice', "+225 07 12 34 56 (Côte d\\'Ivoire)", $_POST[ $name ] );
+	same( 'the same form again on the page: not twice', "+225 07 12 34 56 78 (Côte d\\'Ivoire)", $_POST[ $name ] );
 	foreach ( array( 'without the script' => '', 'a country that is not there' => 'XX', 'an attack' => '"><b>', 'a list' => array( 'MY' ) ) as $what => $country ) {
 		Phone_For_Test::next_page();
 		$_POST = array( $name => '012-345 6789', 'dfv_phone' => array( $name => $country ) );

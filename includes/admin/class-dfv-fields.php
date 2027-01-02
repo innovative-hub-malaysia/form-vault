@@ -108,7 +108,8 @@ class DFV_Fields {
 		$key = (string) preg_replace( '/(?<![a-z])e[-_ ]mail/i', 'email', (string) $key );
 		$text = trim( str_replace( array( '-', '_' ), ' ', (string) preg_replace( '/^_*(your[-_ ])?/', '', (string) $key ) ) );
 		$text = '' === $text ? (string) $key : $text;
-		return mb_strtoupper( mb_substr( $text, 0, 1, 'UTF-8' ), 'UTF-8' ) . mb_substr( $text, 1, null, 'UTF-8' );
+		$first = mb_substr( $text, 0, 1, 'UTF-8' );
+		return ( function_exists( 'mb_strtoupper' ) ? mb_strtoupper( $first, 'UTF-8' ) : strtoupper( $first ) ) . mb_substr( $text, 1, null, 'UTF-8' ); // A server can be without mbstring.
 	}
 
 	/**
